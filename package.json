@@ -1,0 +1,69 @@
+{
+  "name": "@zhangxij/dsh-focus-loop",
+  "version": "0.40.2",
+  "private": false,
+  "type": "module",
+  "description": "把今天要做的三件事、到期复习和限时练习收在一个面板里，记录写在本机文件里。",
+  "license": "MIT",
+  "author": "zhangxij",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek",
+    "harness",
+    "study",
+    "spaced-repetition",
+    "focus"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhang-1239/dsh-focus-loop.git"
+  },
+  "homepage": "https://github.com/zhang-1239/dsh-focus-loop#readme",
+  "bugs": {
+    "url": "https://github.com/zhang-1239/dsh-focus-loop/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "seed.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "lib/readability.js",
+    "scripts/extract.py",
+    "data/curriculum.json",
+    "data/lessons.json",
+    "icon.svg",
+    "icon-512.png",
+    "screenshots.json",
+    "docs/screenshots",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check seed.js",
+    "seed": "node seed.js"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.2.1"
+  }
+}

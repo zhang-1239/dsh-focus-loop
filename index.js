@@ -1404,8 +1404,24 @@ export function apply(ctx, config) {
       const date = /^\s*(20\d{2}-\d{2}-\d{2})/.exec(tail)
       out.push({ title, url, date: date === null ? '' : date[1] })
     }
+    // people.com.cn column lists share one `c<id>` in every article URL; the
+    // right-hand "24小时点击排行" mixes in other columns (e.g. 壹时评). When one
+    // column clearly dominates the page, keep only it — otherwise an exhausted
+    // column falls through to the sidebar and pulls another section's articles.
+    const columnOf = (linkUrl) => {
+      const hit = /\/c(\d+)-\d+\.s?html/i.exec(new URL(linkUrl).pathname)
+      return hit === null ? '' : `c${hit[1]}`
+    }
+    const counts = new Map()
+    for (const item of out) {
+      const key = columnOf(item.url)
+      if (key !== '') counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    const ranked = [...counts.entries()].sort((left, right) => right[1] - left[1])
+    const dominant = ranked.length > 0 && ranked[0][1] > (ranked[1]?.[1] ?? 0) ? ranked[0][0] : ''
+    const kept = dominant === '' ? out : out.filter((item) => columnOf(item.url) === dominant)
     // Cap the scan itself, not the page: the caller decides how many to follow.
-    return out.slice(0, 200)
+    return kept.slice(0, 200)
   }
 
   const pullFromUrl = async (source) => {

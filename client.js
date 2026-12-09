@@ -18,6 +18,8 @@ window.__ModuleLoader__.load({
     const BUILD = 'v0.40.2'
     // How many material rows render before 「加载更多」.
     const PAGE_SIZE = 60
+    // 文章结构的常用写法：只是候选，用户也可以直接写新的。
+    const STRUCTURE_PRESETS = ['总分总', '总分', '分总', '三段式', '并列式', '递进式', '对照式']
     // Fallback for the grade panel when an older host sends no field list.
     const GRADE_FIELD_IDS = ['summary', 'why', 'keywords', 'quotes', 'thesis', 'points', 'evidence', 'methods', 'opening', 'closing', 'recall']
     // The reading pane offers exactly two stacks: 宋体 (serif) and 黑体 (sans).
@@ -332,6 +334,9 @@ window.__ModuleLoader__.load({
         'mat.examNote': '真题目录来自 GitHub 上的第三方整理（含网友回忆版），非官方发布；只覆盖行测，申论要自己上传。',
         'mat.from': '来源',
         'mat.topic': '主题',
+        'mat.articleStructure': '文章结构（选填）',
+        'mat.articleStructurePlaceholder': '总分总 / 三段式 / 并列式…',
+        'mat.articleStructureHint': '写这篇的结构：总分总、三段式、并列式……直接输入新的，保存后会进入下次的候选。',
         'mat.topicAll': '全部',
         'mat.exams': '真题',
         'mat.articles': '素材',
@@ -836,6 +841,9 @@ window.__ModuleLoader__.load({
         'mat.examNote': 'The paper list comes from a third-party GitHub archive (some are recalled versions), not an official release; it covers the aptitude test only.',
         'mat.from': 'Source',
         'mat.topic': 'Topic',
+        'mat.articleStructure': 'Article structure (optional)',
+        'mat.articleStructurePlaceholder': 'Overall-to-parts, three-part, parallel…',
+        'mat.articleStructureHint': 'Describe this article\'s structure: overall-to-parts, three-part, parallel… Type a new one and it becomes a suggestion next time.',
         'mat.topicAll': 'All',
         'mat.exams': 'Papers',
         'mat.articles': 'Articles',
@@ -2697,7 +2705,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
     }
 
-    function ArticleEditor({ material, text, truncated, frameworks, topics, grade, fields, modules, explain, initialOpen, onDone, onClose, onReload, t }) {
+    function ArticleEditor({ material, text, truncated, frameworks, structures, topics, grade, fields, modules, explain, initialOpen, onDone, onClose, onReload, t }) {
       const [form, setForm] = React.useState({
         title: material.title || material.name,
         source: material.source || '',
@@ -2726,7 +2734,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const [grading, setGrading] = React.useState(false)
       const [gradeNote, setGradeNote] = React.useState(null)
       const [showSettings, setShowSettings] = React.useState(false)
-      const [showFramework, setShowFramework] = React.useState(false)
       const [font, setFont] = React.useState(lastFont)
 
       /** 原文: show/hide the article inside the fixed left column. */
@@ -3071,62 +3078,22 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           h(
             'label',
             { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
-            h('span', { className: 'gk-label' }, t('link.framework')),
+            h('span', { className: 'gk-label' }, t('mat.articleStructure')),
+            h('input', {
+              className: 'gk-input',
+              list: 'gk-structure-options',
+              value: form.custom.cf_structure ?? '',
+              placeholder: t('mat.articleStructurePlaceholder'),
+              maxLength: 200,
+              onChange: (event) => setCustom('cf_structure', event.target.value),
+            }),
             h(
-              'select',
-              {
-                className: 'gk-select',
-                value: form.frameworkId,
-                onChange: (event) => set('frameworkId')(event.target.value),
-              },
-              h('option', { value: '' }, t('link.none')),
-              (frameworks ?? []).map((item) =>
-                h('option', { key: item.id, value: item.id }, `${item.module} · ${item.signals.slice(0, 24)}`),
-              ),
-            ),
-            // 新建/编辑框架是拆解里的小功能：挂在「关联框架」下面，不再占顶部按钮。
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'gk-btn',
-                style: { marginTop: 4, height: 24, fontSize: 11, padding: '0 8px' },
-                'aria-expanded': showFramework,
-                title: t('fw.manage'),
-                onClick: () => setShowFramework((value) => !value),
-              },
-              showFramework ? t('collapse') : t('fw.manage'),
+              'datalist',
+              { id: 'gk-structure-options' },
+              (structures ?? []).map((item) => h('option', { key: item, value: item })),
             ),
           ),
-          showFramework
-            ? h(
-                'div',
-                { className: 'gk-panel', style: { padding: '8px 0 0' } },
-                h('p', { className: 'gk-kv', style: { marginTop: 0 } }, t('fw.hint')),
-                h(FrameworkForm, {
-                  modules: modules ?? [],
-                  initial: { module: '申论' },
-                  onDone: (state, frameworkId) => {
-                    if (state) onDone(state)
-                    if (frameworkId) set('frameworkId')(frameworkId)
-                    setShowFramework(false)
-                  },
-                  t,
-                }),
-              )
-            : null,
-          // The linked framework's three lines, right where the link is made.
-          (() => {
-            const linked = (frameworks ?? []).find((item) => item.id === form.frameworkId)
-            if (linked === undefined) return null
-            return h(
-              'div',
-              { className: 'gk-note', style: { marginTop: 4 } },
-              h('p', { className: 'gk-kv', style: { margin: 0 } }, `${linked.module} · ${t('fw.signals')}：${linked.signals}`),
-              h('p', { className: 'gk-kv', style: { margin: 0 } }, `${t('fw.firstStep')}：${linked.firstStep}`),
-              h('p', { className: 'gk-kv', style: { margin: 0 } }, `${t('fw.traps')}：${linked.traps}`),
-            )
-          })(),
+          h('p', { className: 'gk-kv', style: { margin: '2px 0 8px' } }, t('mat.articleStructureHint')),
           // The form follows 「拆解设置」: user order, user names, custom fields last
           // class citizens no more. Built-ins keep their own input/prompt.
           fieldList(fields).map((field) => {
@@ -4218,6 +4185,12 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
               text: detail.text,
               truncated: detail.truncated,
               frameworks: state.frameworks,
+              structures: [...new Set([
+                ...STRUCTURE_PRESETS,
+                ...(state.materials ?? [])
+                  .map((item) => String(item.custom?.cf_structure ?? '').trim())
+                  .filter((item) => item !== ''),
+              ])],
               topics: state.topics,
               grade: state.grade,
               fields: state.fields,

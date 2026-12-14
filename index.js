@@ -170,6 +170,26 @@ const LIMITS = {
   申论: 0,
 }
 
+/**
+ * 申论真题的五种作答要求。分值和字数固定照真卷；题干由模型按当前文章生成。
+ * `exam` 事件只存题干和要求，分值/字数始终以这里为准。
+ */
+const EXAM_KINDS = [
+  { kind: 'summary', label: '归纳概括', score: 10, maxChars: 250 },
+  { kind: 'view', label: '谈谈看法', score: 15, maxChars: 350 },
+  { kind: 'comment', label: '写短评', score: 20, maxChars: 450 },
+  { kind: 'advice', label: '对策建议', score: 20, maxChars: 400 },
+  { kind: 'essay', label: '写文章', score: 35, minChars: 1000, maxChars: 1200 },
+]
+
+/** 批改风格；只影响语气和给分宽严，不是自定义人设。 */
+const GRADING_STYLES = ['strict', 'standard', 'encouraging']
+const STYLE_HINTS = {
+  strict: '按最严的申论阅卷标准：先挑硬伤，分数压着给，不空夸。',
+  standard: '按国考申论常规阅卷尺度给分：先看采分点，再看结构和语言。',
+  encouraging: '先肯定写对的部分，再指出最该改的一两处；分数给得宽容一点。',
+}
+
 export const inject = ['webServer', 'connection']
 
 export function apply(ctx, config) {
@@ -1131,6 +1151,7 @@ export function apply(ctx, config) {
       fields: fields.length > 0 ? [...new Set(fields)] : fallback,
       provider: typeof raw.provider === 'string' ? raw.provider.trim() : '',
       model: typeof raw.model === 'string' ? raw.model.trim() : '',
+      style: GRADING_STYLES.includes(raw.style) ? raw.style : 'standard',
       pricing: normalizePricing(raw.pricing),
     }
   }
@@ -1370,6 +1391,163 @@ export function apply(ctx, config) {
       `原文（截取）：${body}`,
     ]
     return lines.concat(fieldLines(material, fields, defs)).join('\n')
+  }
+
+  /**
+   * Prompt for the five 申论 questions. The model must anchor every stem in the
+   * article itself; scores and word limits are fixed by EXAM_KINDS and never
+   * come from the model.
+   */
+  const examPrompt = (material, text) =>
+    [
+      '你是国考申论命题人。下面是一篇评论文章，请只根据这篇正文，按真卷的五种作答要求各出一道题。',
+      '硬性要求：',
+      '1. 题干必须引用文章里的具体对象、做法、观点或原句，不能写成“某市 / 某材料”这种通用模板；',
+      '2. 问法、难度、语气贴近国考申论真题；',
+      '3. 每题给 2–4 条作答要求，照真卷写法（如“观点明确，分析全面”“不超过 250 字”）；',
+      '4. 只输出一个 JSON 数组，不要代码块、不要解释，格式：',
+      '[{"kind":"summary","stem":"…","requirements":["…","…"]}, …]',
+      '5. kind 只能是 summary / view / comment / advice / essay，五类各一条，顺序固定。',
+      '',
+      '五类固定分值/字数（不要在题干里改）：',
+      'summary 归纳概括 10 分 ≤250 字；view 谈谈看法 15 分 ≤350 字；comment 写短评 20 分 ≤450 字；advice 对策建议 20 分 ≤400 字；essay 写文章 35 分 1000–1200 字。',
+      '',
+      `文章标题：${material.title || material.name}`,
+      `正文（截取）：${text}`,
+    ].join('\n')
+
+  /** Pull exactly one question per kind out of the model reply, or null. */
+  const parseExamQuestions = (text) => {
+    const start = text.indexOf('[')
+    const end = text.lastIndexOf(']')
+    if (start < 0 || end <= start) return null
+    let parsed
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1))
+    } catch {
+      return null
+    }
+    if (!Array.isArray(parsed)) return null
+    const out = []
+    for (const spec of EXAM_KINDS) {
+      const raw = parsed.find(
+        (item) => item !== null && typeof item === 'object' && (item.kind === spec.kind || item.kind === spec.label),
+      )
+      if (raw === null || raw === undefined) return null
+      const stem = String(raw.stem ?? '').trim().slice(0, 800)
+      if (stem === '') return null
+      const requirements = (Array.isArray(raw.requirements) ? raw.requirements : [])
+        .map((item) => String(item).trim().slice(0, 160))
+        .filter((item) => item !== '')
+        .slice(0, 4)
+      out.push({ kind: spec.kind, stem, requirements })
+    }
+    return out
+  }
+
+  /** 「我的理解与结构」核对：只判对错和漏点，不给分数。 */
+  const readingPrompt = (material, text, reading, style) =>
+    [
+      '你是国考申论阅卷人。' + STYLE_HINTS[style],
+      '下面是一篇文章，以及学习者写的「我的理解与结构」。只核对理解，不写答案。',
+      '要做四件事：',
+      '1. verdict：主旨和结构概括是否准确，只能是「准确」「部分准确」「有偏差」；',
+      '2. hits：写对的要点，每条≤30字；',
+      '3. misses：漏掉或理解偏的要点，每条≤30字；',
+      '4. corrected：给一版更准确的结构概括，3–6 行，只讲结构和主旨，不展开成文。',
+      '不要空夸。只输出 JSON，不要代码块：',
+      '{"verdict":"部分准确","hits":["…"],"misses":["…"],"corrected":"…"}',
+      `文章标题：${material.title || material.name}`,
+      `文章正文（截取）：${text}`,
+      `我的理解与结构：${reading}`,
+    ].join('\n')
+
+  const parseReadingReview = (text) => {
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    let parsed
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1))
+    } catch {
+      return null
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const list = (value) =>
+      (Array.isArray(value) ? value : [])
+        .map((item) => String(item).trim().slice(0, 120))
+        .filter((item) => item !== '')
+        .slice(0, 6)
+    const hits = list(parsed.hits)
+    const misses = list(parsed.misses)
+    const corrected = String(parsed.corrected ?? '').trim().slice(0, 2000)
+    if (hits.length === 0 && misses.length === 0 && corrected === '') return null
+    const verdict = ['准确', '部分准确', '有偏差'].includes(String(parsed.verdict))
+      ? String(parsed.verdict)
+      : '部分准确'
+    return { verdict, hits, misses, corrected }
+  }
+
+  /** 五题批改：按题给训练估分 + 采分点 + 改法，不承诺官方分。 */
+  const examGradePrompt = (material, text, exam, answers, style) => {
+    const lines = [
+      '你是国考申论阅卷人（训练估分，不是官方评分）。' + STYLE_HINTS[style],
+      '下面是一篇文章、5 道申论题和学习者的作答。逐题批改。',
+      '每题输出：',
+      '- score：整数，0 到该题满分；',
+      '- hits：写到的采分点，每条≤30字，最多 5 条；',
+      '- misses：漏掉或写偏的采分点，每条≤30字，最多 5 条；',
+      '- comment：结构、语言、字数、是否结合材料的诊断，≤80字；',
+      '- fix：最该改的一条，给可直接照做的改法，≤80字。',
+      '不要空夸，不要承诺官方分数。只输出 JSON：',
+      '{"items":{"summary":{"score":8,"hits":["…"],"misses":["…"],"comment":"…","fix":"…"},"view":{"score":8},"comment":{"score":12},"advice":{"score":12},"essay":{"score":20}},"overall":"总体评价≤100字"}',
+      '',
+      '题目和作答：',
+    ]
+    for (const spec of EXAM_KINDS) {
+      const question = (exam.questions ?? []).find((item) => item.kind === spec.kind)
+      lines.push(`【${spec.kind}】${spec.label} ${spec.score} 分，${spec.maxChars} 字左右`)
+      lines.push(`题干：${question?.stem ?? '（缺失）'}`)
+      if ((question?.requirements ?? []).length > 0) lines.push(`要求：${question.requirements.join('；')}`)
+      lines.push(`作答：${answers[spec.kind] === '' ? '（空）' : answers[spec.kind]}`)
+      lines.push('')
+    }
+    lines.push(`文章标题：${material.title || material.name}`)
+    lines.push(`文章正文（截取）：${text}`)
+    return lines.join('\n')
+  }
+
+  const parseExamGrade = (text) => {
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    let parsed
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1))
+    } catch {
+      return null
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const rawItems = parsed.items !== null && typeof parsed.items === 'object' ? parsed.items : {}
+    const items = {}
+    for (const spec of EXAM_KINDS) {
+      const raw = rawItems[spec.kind] ?? rawItems[spec.label]
+      if (raw === null || raw === undefined || typeof raw !== 'object') continue
+      const list = (value) =>
+        (Array.isArray(value) ? value : [])
+          .map((item) => String(item).trim().slice(0, 120))
+          .filter((item) => item !== '')
+          .slice(0, 5)
+      items[spec.kind] = {
+        score: Math.max(0, Math.min(spec.score, Math.round(Number(raw.score) || 0))),
+        hits: list(raw.hits),
+        misses: list(raw.misses),
+        comment: String(raw.comment ?? '').trim().slice(0, 240),
+        fix: String(raw.fix ?? '').trim().slice(0, 240),
+      }
+    }
+    if (Object.keys(items).length === 0) return null
+    return { items, overall: String(parsed.overall ?? '').trim().slice(0, 500) }
   }
 
   /**
@@ -1697,6 +1875,15 @@ export function apply(ctx, config) {
             recallPassed: false,
             // Values of user-defined breakdown fields, keyed by `cf_…` id.
             custom: {},
+            // AI-generated 申论 questions for this article, one per EXAM_KINDS.
+            exam: null,
+            // The learner's answers, keyed by kind.
+            examAnswers: {},
+            // 「我的理解与结构」原文 + AI 核对结果。
+            reading: '',
+            readingReview: null,
+            // AI 对五道题的批改结果。
+            examGrade: null,
           })
           break
         }
@@ -1724,6 +1911,20 @@ export function apply(ctx, config) {
             body.custom !== null && typeof body.custom === 'object' && !Array.isArray(body.custom)
               ? { ...(material.custom ?? {}), ...body.custom }
               : (material.custom ?? {})
+          if (body.examAnswers !== null && typeof body.examAnswers === 'object' && !Array.isArray(body.examAnswers)) {
+            const nextAnswers = Object.fromEntries(
+              EXAM_KINDS.map((spec) => [spec.kind, String(body.examAnswers[spec.kind] ?? '').slice(0, 6000)]),
+            )
+            // 改了答案，旧的批改结果就过期了。
+            if (JSON.stringify(nextAnswers) !== JSON.stringify(material.examAnswers ?? {})) material.examGrade = null
+            material.examAnswers = nextAnswers
+          }
+          if (typeof body.reading === 'string') {
+            const nextReading = body.reading.slice(0, 4000)
+            // 改了理解，旧的核对结果就过期了。
+            if (nextReading !== (material.reading ?? '')) material.readingReview = null
+            material.reading = nextReading
+          }
           break
         }
         case 'essay.save': {
@@ -1775,8 +1976,75 @@ export function apply(ctx, config) {
           if (material !== undefined) material.chars = Number(body.chars) || material.chars
           break
         }
+        case 'article.exam': {
+          const material = materials.get(body.materialId)
+          if (material !== undefined) {
+            const questions = Array.isArray(body.questions)
+              ? body.questions
+                  .map((item) => ({
+                    kind: String(item?.kind ?? ''),
+                    stem: String(item?.stem ?? '').slice(0, 800),
+                    requirements: Array.isArray(item?.requirements) ? item.requirements.map(String).slice(0, 4) : [],
+                  }))
+                  .filter((item) => EXAM_KINDS.some((spec) => spec.kind === item.kind) && item.stem.trim() !== '')
+              : []
+            material.exam = {
+              questions,
+              model: String(body.model ?? ''),
+              at: event.at,
+            }
+            // 题目换了，旧批改就作废。
+            material.examGrade = null
+          }
+          break
+        }
         case 'material.remove': {
           materials.delete(String(body.materialId ?? ''))
+          break
+        }
+        case 'article.reading.review': {
+          const material = materials.get(body.materialId)
+          if (material !== undefined) {
+            // 核对时把理解正文一起落盘，避免「有批注、没原文」。
+            if (typeof body.reading === 'string') material.reading = body.reading.slice(0, 4000)
+            material.readingReview = {
+              verdict: String(body.verdict ?? ''),
+              hits: Array.isArray(body.hits) ? body.hits.map(String).slice(0, 8) : [],
+              misses: Array.isArray(body.misses) ? body.misses.map(String).slice(0, 8) : [],
+              corrected: String(body.corrected ?? ''),
+              model: String(body.model ?? ''),
+              at: event.at,
+            }
+          }
+          break
+        }
+        case 'article.exam.grade': {
+          const material = materials.get(body.materialId)
+          if (material !== undefined) {
+            if (body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)) {
+              material.examAnswers = Object.fromEntries(
+                EXAM_KINDS.map((spec) => [spec.kind, String(body.answers[spec.kind] ?? '').slice(0, 6000)]),
+              )
+            }
+            const items = {}
+            for (const spec of EXAM_KINDS) {
+              const raw = body.items?.[spec.kind]
+              if (raw === null || raw === undefined || typeof raw !== 'object') continue
+              items[spec.kind] = {
+                score: Math.max(0, Math.min(spec.score, Number(raw.score) || 0)),
+                hits: Array.isArray(raw.hits) ? raw.hits.map(String).slice(0, 6) : [],
+                misses: Array.isArray(raw.misses) ? raw.misses.map(String).slice(0, 6) : [],
+                comment: String(raw.comment ?? ''),
+                fix: String(raw.fix ?? ''),
+              }
+            }
+            material.examGrade = {
+              items,
+              overall: String(body.overall ?? ''),
+              model: String(body.model ?? ''),
+              at: event.at,
+            }
+          }
           break
         }
         case 'question.add': {
@@ -2737,6 +3005,12 @@ export function apply(ctx, config) {
         recallPassed: material.recallPassed,
         // User-defined breakdown fields, keyed by `cf_…` id.
         custom: material.custom !== null && typeof material.custom === 'object' ? material.custom : {},
+        // AI-generated 申论 questions and the learner's answers, per kind.
+        exam: material.exam ?? null,
+        examAnswers: material.examAnswers ?? {},
+        reading: material.reading ?? '',
+        readingReview: material.readingReview ?? null,
+        examGrade: material.examGrade ?? null,
       })),
       levels: Object.keys(LEVELS).map((level) => ({
         level,
@@ -3140,15 +3414,132 @@ export function apply(ctx, config) {
         return { ok: true, ...parsed, fixes, usage: tokens, model, fields }
       }
 
+      case 'exam.generate': {
+        const material = state.materials.find((item) => item.id === body.materialId)
+        if (material === undefined) return { ok: false, error: 'material-not-found' }
+        const settings = readSettings()
+        const grade = settings.grade
+        if (grade.provider === '' || grade.model === '') return { ok: false, error: 'model-not-configured' }
+        const found = readMaterial(material.id)
+        const articleText = found === null ? '' : found.text.replace(/\s+/g, ' ').trim()
+        if (articleText.length < 200) return { ok: false, error: 'no-text' }
+        const result = await completeText({
+          provider: grade.provider,
+          model: grade.model,
+          maxTokens: 2600,
+          prompt: examPrompt(material, articleText.slice(0, 6000)),
+        })
+        if (result.ok !== true) return { ok: false, error: result.error }
+        const questions = parseExamQuestions(result.text)
+        if (questions === null) return { ok: false, error: 'model-bad-response' }
+        const model = `${grade.provider}/${grade.model}`
+        append({
+          type: 'article.exam',
+          payload: {
+            materialId: material.id,
+            questions,
+            model,
+            usage:
+              result.usage === null
+                ? null
+                : { input: Number(result.usage.input) || 0, output: Number(result.usage.output) || 0 },
+          },
+        })
+        return { ok: true, questions, model }
+      }
+
+      case 'reading.review': {
+        const material = state.materials.find((item) => item.id === body.materialId)
+        if (material === undefined) return { ok: false, error: 'material-not-found' }
+        const reading = String(body.reading ?? material.reading ?? '').trim()
+        if (reading.length < 20) return { ok: false, error: 'reading-required' }
+        const settings = readSettings()
+        const grade = settings.grade
+        if (grade.provider === '' || grade.model === '') return { ok: false, error: 'model-not-configured' }
+        const found = readMaterial(material.id)
+        const articleText = found === null ? '' : found.text.replace(/\s+/g, ' ').trim()
+        if (articleText.length < 200) return { ok: false, error: 'no-text' }
+        const result = await completeText({
+          provider: grade.provider,
+          model: grade.model,
+          maxTokens: 1600,
+          prompt: readingPrompt(material, articleText.slice(0, 6000), reading.slice(0, 4000), grade.style),
+        })
+        if (result.ok !== true) return { ok: false, error: result.error }
+        const review = parseReadingReview(result.text)
+        if (review === null) return { ok: false, error: 'model-bad-response' }
+        const model = `${grade.provider}/${grade.model}`
+        append({
+          type: 'article.reading.review',
+          payload: { materialId: material.id, reading, ...review, model },
+        })
+        return { ok: true, review, model }
+      }
+
+      case 'exam.grade': {
+        const material = state.materials.find((item) => item.id === body.materialId)
+        if (material === undefined) return { ok: false, error: 'material-not-found' }
+        if (material.exam === null || (material.exam?.questions ?? []).length === 0) {
+          return { ok: false, error: 'exam-required' }
+        }
+        const settings = readSettings()
+        const grade = settings.grade
+        if (grade.provider === '' || grade.model === '') return { ok: false, error: 'model-not-configured' }
+        const source =
+          body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)
+            ? body.answers
+            : (material.examAnswers ?? {})
+        const answers = Object.fromEntries(
+          EXAM_KINDS.map((spec) => [spec.kind, String(source[spec.kind] ?? '').trim().slice(0, 6000)]),
+        )
+        if (EXAM_KINDS.every((spec) => answers[spec.kind] === '')) return { ok: false, error: 'answers-required' }
+        const found = readMaterial(material.id)
+        const articleText = found === null ? '' : found.text.replace(/\s+/g, ' ').trim()
+        if (articleText.length < 200) return { ok: false, error: 'no-text' }
+        const result = await completeText({
+          provider: grade.provider,
+          model: grade.model,
+          maxTokens: 2800,
+          prompt: examGradePrompt(material, articleText.slice(0, 6000), material.exam, answers, grade.style),
+        })
+        if (result.ok !== true) return { ok: false, error: result.error }
+        const parsed = parseExamGrade(result.text)
+        if (parsed === null) return { ok: false, error: 'model-bad-response' }
+        const model = `${grade.provider}/${grade.model}`
+        append({
+          type: 'article.exam.grade',
+          payload: {
+            materialId: material.id,
+            answers,
+            items: parsed.items,
+            overall: parsed.overall,
+            model,
+            usage:
+              result.usage === null
+                ? null
+                : { input: Number(result.usage.input) || 0, output: Number(result.usage.output) || 0 },
+          },
+        })
+        return { ok: true, grade: parsed, model }
+      }
+
       case 'grade.config.save': {
         const settings = readSettings()
         const known = settings.fields.map((field) => field.id)
         const fields = (Array.isArray(body.fields) ? body.fields : [])
           .map((field) => String(field))
           .filter((field) => known.includes(field))
-        if (fields.length === 0) return { ok: false, error: 'fields-required' }
-        // Keep the pricing the user configured; only fields/model change here.
-        settings.grade = normalizeGrade({ ...settings.grade, fields, provider: body.provider, model: body.model }, known)
+        // 拆解已改成真题五类，字段勾选不再是必填；没传就保留旧配置。
+        settings.grade = normalizeGrade(
+          {
+            ...settings.grade,
+            ...(fields.length > 0 ? { fields } : {}),
+            provider: body.provider,
+            model: body.model,
+            style: body.style,
+          },
+          known,
+        )
         writeSettings(settings)
         return { ok: true, grade: settings.grade }
       }
@@ -3624,20 +4015,14 @@ export function apply(ctx, config) {
       case 'article.save': {
         const material = state.materials.find((item) => item.id === body.materialId)
         if (material === undefined) return { ok: false, error: 'material-not-found' }
-        // Only the fields the form still shows are required: 拆解设置 can remove
-        // any of them, and a removed field must not block the save forever.
-        const shown = new Set(readSettings().fields.map((field) => field.id))
+        // 拆解已改成真题五类：旧的摘要/关键词/复述不再是必填，有值就照常保存。
         const keywords = keywordList(body.keywords)
-        if (shown.has('keywords') && keywords.length < 2) return { ok: false, error: 'keywords-required' }
         const summary = String(body.summary ?? '').trim()
-        if (shown.has('summary') && summary.length < 10) return { ok: false, error: 'summary-required' }
         const why = String(body.why ?? '').trim()
-        if (shown.has('why') && why.length < 10) return { ok: false, error: 'why-required' }
         const quotes = (Array.isArray(body.quotes) ? body.quotes : [])
           .map((quote) => String(quote).trim())
           .filter((quote) => quote !== '')
           .slice(0, 5)
-        if (shown.has('quotes') && quotes.length === 0) return { ok: false, error: 'quotes-required' }
         const title = String(body.title ?? '').trim().slice(0, 120) || material.name
         const recall = String(body.recall ?? '')
         const result = check(keywords, recall)
@@ -3652,6 +4037,13 @@ export function apply(ctx, config) {
           const text = String(value ?? '').trim()
           if (text !== '') custom[id] = text.slice(0, 2000)
         }
+        const rawExam =
+          body.examAnswers !== null && typeof body.examAnswers === 'object' && !Array.isArray(body.examAnswers)
+            ? body.examAnswers
+            : {}
+        const examAnswers = Object.fromEntries(
+          EXAM_KINDS.map((spec) => [spec.kind, String(rawExam[spec.kind] ?? '').trim().slice(0, 6000)]),
+        )
         append({
           type: 'article.save',
           payload: {
@@ -3673,6 +4065,8 @@ export function apply(ctx, config) {
             recall: recall.slice(0, 4000),
             recallPassed,
             custom,
+            examAnswers,
+            reading: String(body.reading ?? '').slice(0, 4000),
           },
         })
         // Saving always queues the article; a weak recall only costs the daily

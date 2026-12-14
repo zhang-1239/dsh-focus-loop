@@ -18,8 +18,27 @@ window.__ModuleLoader__.load({
     const BUILD = 'v0.40.2'
     // How many material rows render before 「加载更多」.
     const PAGE_SIZE = 60
-    // 文章结构的常用写法：只是候选，用户也可以直接写新的。
-    const STRUCTURE_PRESETS = ['总分总', '总分', '分总', '三段式', '并列式', '递进式', '对照式']
+    // 申论真题的五种作答要求；题干由 AI 按文章生成，分值和字数固定。
+    const EXAM_KINDS = [
+      { kind: 'summary', label: 'exam.kindSummary', score: 10, chars: '250' },
+      { kind: 'view', label: 'exam.kindView', score: 15, chars: '350' },
+      { kind: 'comment', label: 'exam.kindComment', score: 20, chars: '450' },
+      { kind: 'advice', label: 'exam.kindAdvice', score: 20, chars: '400' },
+      { kind: 'essay', label: 'exam.kindEssay', score: 35, chars: '1000–1200' },
+    ]
+
+    /** Sum of the five estimated scores (max 100). */
+    const examTotalOf = (material) =>
+      EXAM_KINDS.reduce((sum, spec) => sum + (material?.examGrade?.items?.[spec.kind]?.score ?? 0), 0)
+
+    /** Next action for an article row, from the exam workflow instead of old fields. */
+    const examSuggestionOf = (material, t) => {
+      if (material.exam === null || material.exam === undefined) return t('mat.examPending')
+      const answered = EXAM_KINDS.some((spec) => String(material.examAnswers?.[spec.kind] ?? '').trim() !== '')
+      if (!answered) return t('mat.examAnswer')
+      if (material.examGrade === null || material.examGrade === undefined) return t('mat.examGrade')
+      return t('mat.examGraded', { n: examTotalOf(material) })
+    }
     // Fallback for the grade panel when an older host sends no field list.
     const GRADE_FIELD_IDS = ['summary', 'why', 'keywords', 'quotes', 'thesis', 'points', 'evidence', 'methods', 'opening', 'closing', 'recall']
     // The reading pane offers exactly two stacks: 宋体 (serif) and 黑体 (sans).
@@ -337,6 +356,54 @@ window.__ModuleLoader__.load({
         'mat.articleStructure': '文章结构（选填）',
         'mat.articleStructurePlaceholder': '总分总 / 三段式 / 并列式…',
         'mat.articleStructureHint': '写这篇的结构：总分总、三段式、并列式……直接输入新的，保存后会进入下次的候选。',
+        'mat.examPending': '建议：先生成 5 题',
+        'mat.examAnswer': '建议：开始作答',
+        'mat.examGrade': '建议：AI 批改',
+        'mat.examGraded': '已批改 · 总分 {n}/100',
+        'mat.examGradedShort': '已批改 {n}/100',
+        'mat.examReady': '已出题',
+        'mat.examNotReady': '未出题',
+        'exam.generate': '生成 5 题',
+        'exam.regenerate': '重新生成 5 题',
+        'exam.generating': 'AI 出题中…',
+        'exam.hint': 'AI 读这篇文章，按真卷的 5 种作答要求出题；分值与字数固定，题干会引用文章里的具体内容。',
+        'exam.notGenerated': '还没生成这道题。',
+        'exam.answerPlaceholder': '在这里写你的答案…',
+        'exam.modelMissing': '还没配置模型：点上面的「设置」，在批改设置里选一个模型。',
+        'exam.noText': '这篇文章没有正文，先重新解析或重新上传。',
+        'exam.badResponse': '模型这次没按格式返回，再点一次生成。',
+        'exam.failed': '出题失败：{why}',
+        'exam.kindSummary': '归纳概括',
+        'exam.kindView': '谈谈看法',
+        'exam.kindComment': '写短评',
+        'exam.kindAdvice': '对策建议',
+        'exam.kindEssay': '写文章',
+        'reading.title': '我的理解与结构',
+        'reading.placeholder': '先写：这篇文章的主旨是什么？结构是总分总、并列还是递进？每一段在做什么？',
+        'reading.review': 'AI 看我的理解',
+        'reading.reviewing': 'AI 核对着…',
+        'reading.required': '先写一点你的理解（至少 20 字），再让 AI 看。',
+        'reading.verdict': '结论：{verdict}',
+        'reading.hits': '写对的',
+        'reading.misses': '漏掉 / 偏差',
+        'reading.corrected': '更准确的结构概括',
+        'reading.failed': '核对失败：{why}',
+        'exam.grade': 'AI 批改 5 题',
+        'exam.grading': 'AI 批改中…',
+        'exam.required': '先生成 5 道题，再批改。',
+        'exam.answersRequired': '先写至少一道题的答案。',
+        'exam.gradeScore': '{score} / {total} 分',
+        'exam.gradeHits': '写到',
+        'exam.gradeMisses': '漏掉',
+        'exam.gradeFix': '改法：{text}',
+        'exam.gradeOverall': '总评：{text}',
+        'exam.gradeTotal': '总分 {score} / 100',
+        'exam.gradeFailed': '批改失败：{why}',
+        'grade.style': '批改风格',
+        'grade.styleStrict': '严格',
+        'grade.styleStandard': '标准',
+        'grade.styleEncouraging': '鼓励',
+        'grade.styleHint': '人设固定为「申论阅卷人」；这里只调语气和给分宽严。',
         'mat.topicAll': '全部',
         'mat.exams': '真题',
         'mat.articles': '素材',
@@ -378,7 +445,7 @@ window.__ModuleLoader__.load({
         'essay.imageOnly': '这是扫描件，系统不识别图片文字——请把要点手打进来。',
         'mat.bank': '题库 {n} 题',
         'grade.open': '批改设置',
-        'grade.title': 'AI 批改设置',
+        'grade.title': 'AI 批改 / 模型',
         'grade.fields': '参与批改的字段（只发勾选的）',
         'grade.model': '用哪个模型',
         'grade.modelEmpty': '当前 DSH 没有可用的模型（没有挂 provider）。',
@@ -844,6 +911,54 @@ window.__ModuleLoader__.load({
         'mat.articleStructure': 'Article structure (optional)',
         'mat.articleStructurePlaceholder': 'Overall-to-parts, three-part, parallel…',
         'mat.articleStructureHint': 'Describe this article\'s structure: overall-to-parts, three-part, parallel… Type a new one and it becomes a suggestion next time.',
+        'mat.examPending': 'Next: generate the 5 questions',
+        'mat.examAnswer': 'Next: write your answers',
+        'mat.examGrade': 'Next: grade the answers',
+        'mat.examGraded': 'Graded · total {n}/100',
+        'mat.examGradedShort': 'Graded {n}/100',
+        'mat.examReady': 'Questions ready',
+        'mat.examNotReady': 'No questions yet',
+        'exam.generate': 'Generate 5 questions',
+        'exam.regenerate': 'Regenerate 5 questions',
+        'exam.generating': 'Generating…',
+        'exam.hint': 'The model reads this article and writes one question per 申论 answer type; scores and word limits are fixed.',
+        'exam.notGenerated': 'Not generated yet.',
+        'exam.answerPlaceholder': 'Write your answer here…',
+        'exam.modelMissing': 'No model configured: open Settings and pick one under grading.',
+        'exam.noText': 'This article has no body; re-parse it or upload it again.',
+        'exam.badResponse': 'The model did not return the expected format; try generating again.',
+        'exam.failed': 'Generation failed: {why}',
+        'exam.kindSummary': 'Summarise',
+        'exam.kindView': 'Discuss a view',
+        'exam.kindComment': 'Short commentary',
+        'exam.kindAdvice': 'Recommendations',
+        'exam.kindEssay': 'Essay',
+        'reading.title': 'My reading and structure',
+        'reading.placeholder': 'First: what is the main point? Is the structure overall-to-parts, parallel, or progressive? What does each part do?',
+        'reading.review': 'Have the model check my reading',
+        'reading.reviewing': 'Checking…',
+        'reading.required': 'Write at least 20 characters of your reading first.',
+        'reading.verdict': 'Verdict: {verdict}',
+        'reading.hits': 'Got right',
+        'reading.misses': 'Missing or off',
+        'reading.corrected': 'A more accurate outline',
+        'reading.failed': 'Review failed: {why}',
+        'exam.grade': 'Grade the 5 answers',
+        'exam.grading': 'Grading…',
+        'exam.required': 'Generate the 5 questions first.',
+        'exam.answersRequired': 'Write at least one answer first.',
+        'exam.gradeScore': '{score} / {total}',
+        'exam.gradeHits': 'Hit',
+        'exam.gradeMisses': 'Missed',
+        'exam.gradeFix': 'Fix: {text}',
+        'exam.gradeOverall': 'Overall: {text}',
+        'exam.gradeTotal': 'Total {score} / 100',
+        'exam.gradeFailed': 'Grading failed: {why}',
+        'grade.style': 'Grading style',
+        'grade.styleStrict': 'Strict',
+        'grade.styleStandard': 'Standard',
+        'grade.styleEncouraging': 'Encouraging',
+        'grade.styleHint': 'The persona stays "申论 examiner"; this only changes tone and how tight the scores are.',
         'mat.topicAll': 'All',
         'mat.exams': 'Papers',
         'mat.articles': 'Articles',
@@ -885,7 +1000,7 @@ window.__ModuleLoader__.load({
         'essay.imageOnly': 'This is a scan, so nothing is read from the image type the points yourself.',
         'mat.bank': '{n} questions in the bank',
         'grade.open': 'Grade settings',
-        'grade.title': 'AI grade settings',
+        'grade.title': 'AI grading / model',
         'grade.fields': 'Fields sent for grading (only ticked ones)',
         'grade.model': 'Model',
         'grade.modelEmpty': 'This DSH has no model available (no provider mounted).',
@@ -2523,19 +2638,14 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
      * host in state/settings.json; the model list comes from the DSH catalog.
      */
     function GradeConfig({ grade, fields: defs, onDone, t }) {
-      // `ticked` = the ids that go to the model; `defs` = the known fields.
-      const [ticked, setTicked] = React.useState(grade?.fields ?? ['summary', 'why', 'thesis', 'points', 'recall'])
       const [choice, setChoice] = React.useState(
         grade?.provider && grade?.model ? `${grade.provider}|${grade.model}` : '',
       )
+      const [style, setStyle] = React.useState(grade?.style ?? 'standard')
       const [models, setModels] = React.useState(null)
       const [modelErrors, setModelErrors] = React.useState([])
       const [busy, setBusy] = React.useState(false)
       const [note, setNote] = React.useState(null)
-      // ¥ per million tokens; 0 means "show tokens only".
-      const [priceIn, setPriceIn] = React.useState(String(grade?.pricing?.inputPerM ?? 0))
-      const [priceOut, setPriceOut] = React.useState(String(grade?.pricing?.outputPerM ?? 0))
-      const [priceNote, setPriceNote] = React.useState(null)
 
       React.useEffect(() => {
         let alive = true
@@ -2553,49 +2663,21 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }, [])
 
-      const toggle = (field) =>
-        setTicked((list) => (list.includes(field) ? list.filter((entry) => entry !== field) : [...list, field]))
-
       const save = async () => {
-        if (ticked.length === 0) {
-          setNote({ ok: false, text: t('grade.fieldRequired') })
-          return
-        }
         const [provider, model] = choice === '' ? ['', ''] : choice.split('|')
         setBusy(true)
         setNote(null)
         try {
           const payload = await call('POST', `${API}/action`, {
             type: 'grade.config.save',
-            fields: ticked,
             provider: provider ?? '',
             model: model ?? '',
+            style,
           })
           setNote({ ok: true, text: t('grade.saved') })
           onDone(payload.state)
-        } catch (caught) {
-          setNote({
-            ok: false,
-            text: caught.code === 'fields-required' ? t('grade.fieldRequired') : t('errorSave'),
-          })
-        } finally {
-          setBusy(false)
-        }
-      }
-
-      const savePricing = async () => {
-        setBusy(true)
-        setPriceNote(null)
-        try {
-          const payload = await call('POST', `${API}/action`, {
-            type: 'grade.pricing.save',
-            inputPerM: Number(priceIn) || 0,
-            outputPerM: Number(priceOut) || 0,
-          })
-          setPriceNote(t('grade.priceSaved'))
-          onDone(payload.state)
         } catch {
-          setPriceNote(t('errorSave'))
+          setNote({ ok: false, text: t('errorSave') })
         } finally {
           setBusy(false)
         }
@@ -2609,33 +2691,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         'div',
         null,
         h('p', { className: 'gk-h', style: { marginTop: 12 } }, t('grade.title')),
-        h('p', { className: 'gk-label', style: { marginTop: 8 } }, t('grade.fields')),
-        h(
-          'div',
-          { className: 'gk-tags' },
-          fieldList(defs).map((field) =>
-            h(
-              'label',
-              {
-                key: field.id,
-                className: 'gk-tag',
-                style: { cursor: 'pointer', padding: '3px 9px', background: ticked.includes(field.id) ? 'var(--dsw-alias-bg-layer-2)' : undefined },
-                'data-hit': ticked.includes(field.id),
-              },
-              h('input', {
-                type: 'checkbox',
-                checked: ticked.includes(field.id),
-                onChange: () => toggle(field.id),
-                style: { marginRight: 4 },
-              }),
-              // Short shipped labels (摘要/为什么读) keep the chip row compact;
-              // a renamed field shows the name the user chose.
-              field.kind === 'builtin' && (field.label === '' || field.label === field.defaultLabel)
-                ? t(`gf.${field.id}`)
-                : field.label || t(`gf.${field.id}`),
-            ),
-          ),
-        ),
         h(
           'label',
           { className: 'gk-field' },
@@ -2662,30 +2717,19 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                   ),
                 ),
         ),
-        h('p', { className: 'gk-label', style: { marginTop: 14 } }, t('grade.pricing')),
         h(
-          'div',
-          { style: { display: 'flex', gap: 8 } },
-          h('div', { style: { flex: '1 1 0' } }, h(Field, {
-            label: t('grade.priceIn'),
-            value: priceIn,
-            type: 'number',
-            onChange: setPriceIn,
-          })),
-          h('div', { style: { flex: '1 1 0' } }, h(Field, {
-            label: t('grade.priceOut'),
-            value: priceOut,
-            type: 'number',
-            onChange: setPriceOut,
-          })),
+          'label',
+          { className: 'gk-field' },
+          h('span', { className: 'gk-label' }, t('grade.style')),
+          h(
+            'select',
+            { className: 'gk-select', value: style, onChange: (event) => setStyle(event.target.value) },
+            h('option', { value: 'strict' }, t('grade.styleStrict')),
+            h('option', { value: 'standard' }, t('grade.styleStandard')),
+            h('option', { value: 'encouraging' }, t('grade.styleEncouraging')),
+          ),
         ),
-        h(
-          'div',
-          { className: 'gk-actions', style: { marginTop: 6 } },
-          h('button', { type: 'button', className: 'gk-btn', disabled: busy, onClick: savePricing }, t('grade.priceSave')),
-          priceNote === null ? null : h('span', { className: 'gk-kv' }, priceNote),
-        ),
-        h('p', { className: 'gk-kv', style: { marginTop: 8 } }, t('grade.cost')),
+        h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('grade.styleHint')),
         note === null
           ? null
           : h(
@@ -2704,8 +2748,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         ),
       )
     }
-
-    function ArticleEditor({ material, text, truncated, frameworks, structures, topics, grade, fields, modules, explain, initialOpen, onDone, onClose, onReload, t }) {
+    function ArticleEditor({ material, text, truncated, frameworks, topics, grade, fields, modules, explain, initialOpen, onDone, onClose, onReload, t }) {
       const [form, setForm] = React.useState({
         title: material.title || material.name,
         source: material.source || '',
@@ -2725,6 +2768,10 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         recall: material.recall || '',
         // User-defined sub-fields, keyed by `cf_…` id.
         custom: { ...(material.custom ?? {}) },
+        // 申论五类的作答，键是 summary / view / comment / advice / essay。
+        examAnswers: { ...(material.examAnswers ?? {}) },
+        // 「我的理解与结构」。
+        reading: material.reading ?? '',
       })
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
@@ -2732,7 +2779,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const [open, setOpen] = React.useState(initialOpen !== false)
       const [leftWidth, setLeftWidth] = React.useState(46)
       const [grading, setGrading] = React.useState(false)
-      const [gradeNote, setGradeNote] = React.useState(null)
+      const [examGenerating, setExamGenerating] = React.useState(false)
+      const [readingReviewing, setReadingReviewing] = React.useState(false)
       const [showSettings, setShowSettings] = React.useState(false)
       const [font, setFont] = React.useState(lastFont)
 
@@ -2789,6 +2837,10 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             recall: form.recall,
             // Custom sub-fields travel as an id → text map, not as top-level keys.
             custom: form.custom,
+            // 真题五类的作答，按 kind 存。
+            examAnswers: form.examAnswers,
+            // 「我的理解与结构」。
+            reading: form.reading,
           })
           // The save always succeeds; the check only says whether the recall
           // counts. Keep the whole check so the note can name what is missing.
@@ -2830,30 +2882,73 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }
 
-      const runGrade = async () => {
-        setGrading(true)
-        setGradeNote(null)
+      const generateExam = async () => {
+        setExamGenerating(true)
+        setError(null)
         try {
-          const payload = await call('POST', `${API}/action`, { type: 'article.grade', materialId: material.id })
-          const head = payload.score === null ? t('mat.gradeDone') : t('grade.done', { n: payload.score })
-          setGradeNote({
-            ok: true,
-            text: payload.advice ? `${head} · ${t('grade.advice', { text: payload.advice })}` : head,
+          const payload = await call('POST', `${API}/action`, { type: 'exam.generate', materialId: material.id })
+          onDone(payload.state)
+        } catch (caught) {
+          const code = caught.code ?? ''
+          setError(
+            code === 'model-not-configured'
+              ? t('exam.modelMissing')
+              : code === 'no-text'
+                ? t('exam.noText')
+                : code === 'model-bad-response'
+                  ? t('exam.badResponse')
+                  : t('exam.failed', { why: code || 'http' }),
+          )
+        } finally {
+          setExamGenerating(false)
+        }
+      }
+
+      const reviewReading = async () => {
+        setReadingReviewing(true)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'reading.review',
+            materialId: material.id,
+            reading: form.reading,
           })
           onDone(payload.state)
         } catch (caught) {
           const code = caught.code ?? ''
-          setGradeNote({
-            ok: false,
-            text:
-              code === 'model-not-configured'
-                ? t('grade.notConfigured')
-                : code === 'llm-unavailable'
-                  ? t('grade.modelEmpty')
-                  : code === 'nothing-to-grade'
-                    ? t('grade.noFields')
-                    : t('grade.failed', { why: code || 'http' }),
+          setError(
+            code === 'reading-required'
+              ? t('reading.required')
+              : code === 'model-not-configured'
+                ? t('exam.modelMissing')
+                : t('reading.failed', { why: code || 'http' }),
+          )
+        } finally {
+          setReadingReviewing(false)
+        }
+      }
+
+      const gradeExam = async () => {
+        setGrading(true)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'exam.grade',
+            materialId: material.id,
+            answers: form.examAnswers,
           })
+          onDone(payload.state)
+        } catch (caught) {
+          const code = caught.code ?? ''
+          setError(
+            code === 'exam-required'
+              ? t('exam.required')
+              : code === 'answers-required'
+                ? t('exam.answersRequired')
+                : code === 'model-not-configured'
+                  ? t('exam.modelMissing')
+                  : t('exam.gradeFailed', { why: code || 'http' }),
+          )
         } finally {
           setGrading(false)
         }
@@ -2862,42 +2957,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       // Saving never "fails" on a weak recall: the note names what is missing.
       const saveNote = (() => {
         if (saved === null) return null
-        const parts = [saved.queued ? t('mat.savedQueued') : t('mat.savedAlready')]
-        if (saved.passed !== true) {
-          if (saved.chars < saved.minChars) parts.push(t('mat.recallShort', { n: saved.minChars - saved.chars }))
-          if ((saved.missingKeywords ?? []).length > 0) {
-            parts.push(t('mat.recallKeywords', { list: saved.missingKeywords.join('、') }))
-          }
-        }
-        return parts.join(' ')
+        return saved.queued ? t('mat.savedQueued') : t('mat.savedAlready')
       })()
-
-      // Latest AI grade for this article, kept on the host so it survives a reopen.
-      // (The `grade` prop is the grading *config*, so this is `aiGrade`.)
-      const aiGrade = material.grade
-      // Tokens are always shown; money only when the user filled in a price.
-      const pricePerM = grade?.pricing
-      const gradeCost =
-        aiGrade?.usage !== undefined &&
-        aiGrade.usage !== null &&
-        pricePerM !== undefined &&
-        (pricePerM.inputPerM > 0 || pricePerM.outputPerM > 0)
-          ? (aiGrade.usage.input / 1e6) * pricePerM.inputPerM + (aiGrade.usage.output / 1e6) * pricePerM.outputPerM
-          : null
-      // One note block per graded field: what is good, what is wrong, how to fix.
-      const fix = (field) => {
-        const note = aiGrade?.fixes?.[field]
-        if (note === undefined || note === null) return undefined
-        const rows = []
-        if (typeof note === 'string') {
-          if (note.trim() !== '') rows.push(h('p', { key: 'fix', className: 'gk-ai-do' }, note))
-        } else {
-          if (note.good) rows.push(h('p', { key: 'good', className: 'gk-ai-good' }, `${t('grade.good')}${note.good}`))
-          if (note.bad) rows.push(h('p', { key: 'bad', className: 'gk-ai-bad' }, `${t('grade.bad')}${note.bad}`))
-          if (note.fix) rows.push(h('p', { key: 'fix', className: 'gk-ai-do' }, `${t('grade.fix')}${note.fix}`))
-        }
-        return rows.length === 0 ? undefined : rows
-      }
 
       return h(
         'div',
@@ -2935,8 +2996,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           h('button', { type: 'button', className: 'gk-btn gk-btn--solid', disabled: busy, onClick: save }, t('mat.saveOutline')),
           h(
             'button',
-            { type: 'button', className: 'gk-btn', disabled: busy || grading, onClick: runGrade },
-            grading ? t('mat.grading') : t('mat.aiGrade'),
+            { type: 'button', className: 'gk-btn', disabled: busy || grading, onClick: gradeExam },
+            grading ? t('exam.grading') : t('exam.grade'),
           ),
           // 拆解小类和批改设置合成一个「设置」：都是"这一页怎么记"的配置。
           h(
@@ -2952,46 +3013,14 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           // 收起钉在行尾：按钮多的时候它会换行，掉到第二行容易找不着。
           h('button', { type: 'button', className: 'gk-btn gk-btn--ghost', style: { marginLeft: 'auto' }, onClick: onClose }, t('collapse')),
         ),
-        gradeNote === null
-          ? null
-          : h(
-              'div',
-              { className: 'gk-note', style: gradeNote.ok ? undefined : { color: 'var(--dsw-alias-state-error-primary)' } },
-              gradeNote.text,
-            ),
-        // 一个「设置」面板，两段：拆解小类（字段）+ AI 批改（字段/模型/单价）。
+        // 拆解已改成真题五类；「设置」现在只剩批改/模型配置。
         showSettings
           ? h(
               'div',
               { className: 'gk-panel' },
-              h(FieldsConfig, { fields, onDone, t }),
-              h('div', { style: { marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--dsw-alias-border-l2)' } },
-                h(GradeConfig, { grade, fields, onDone, t }),
-              ),
+              h(GradeConfig, { grade, fields, onDone, t }),
             )
           : null,
-        aiGrade === null || aiGrade === undefined
-          ? null
-          : h(
-              'div',
-              { className: 'gk-ai-grade' },
-              h('span', { className: 'gk-ai-score' }, t('grade.scoreFull', { n: aiGrade.score })),
-              aiGrade.comment === '' ? null : h('span', { className: 'gk-ai-text' }, aiGrade.comment),
-              aiGrade.advice === ''
-                ? null
-                : h('span', { className: 'gk-ai-advice' }, t('grade.advice', { text: aiGrade.advice })),
-              aiGrade.fixes !== undefined && Object.keys(aiGrade.fixes).length > 0
-                ? h('span', { className: 'gk-ai-count' }, t('grade.fixCount', { n: Object.keys(aiGrade.fixes).length }))
-                : h('span', { className: 'gk-ai-count' }, t('grade.noFixes')),
-              aiGrade.usage === undefined || aiGrade.usage === null
-                ? null
-                : h(
-                    'span',
-                    { className: 'gk-ai-count' },
-                    t('grade.usage', { input: aiGrade.usage.input, output: aiGrade.usage.output }) +
-                      (gradeCost === null ? '' : ` · ${t('grade.cost', { cost: gradeCost.toFixed(4) })}`),
-                  ),
-            ),
         h(
           'div',
           { className: 'gk-split' },
@@ -3038,31 +3067,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           h(
             'div',
             { className: 'gk-panel gk-split-right' },
-          h('p', { className: 'gk-kv', style: { margin: '10px 0 0' } }, '系统给：来源/主题/摘要草稿/句式候选 · 你写：关键词、为什么值得读、结构拆解、复述 · AI 批改：只发「批改设置」里勾选的字段'),
-          // 规则版自动讲解：不花钱、不联网，直接说这篇能用在什么题型、哪句值得背。
-          explain === null || explain === undefined
-            ? null
-            : h(
-                'div',
-                { className: 'gk-note', style: { marginTop: 6 } },
-                h('p', { className: 'gk-kv', style: { margin: 0, fontWeight: 600 } }, t('auto.title')),
-                h(
-                  'p',
-                  { className: 'gk-kv', style: { margin: '2px 0 0' } },
-                  `${t('auto.useFor')}：${(explain.useFor ?? []).join(' / ')}`,
-                ),
-                (explain.recite ?? []).map((item, index) =>
-                  h(
-                    'p',
-                    { key: `recite-${index}`, className: 'gk-kv', style: { margin: '2px 0 0' } },
-                    `${t('auto.recite')}（${t(`auto.${item.where ?? 'tail'}`)}）：${item.text}`,
-                  ),
-                ),
-                explain.recite !== undefined && (explain.recite ?? []).length === 0
-                  ? h('p', { className: 'gk-kv', style: { margin: '2px 0 0' } }, t('auto.empty'))
-                  : null,
-                explain.note ? h('p', { className: 'gk-kv', style: { margin: '2px 0 0' } }, explain.note) : null,
-              ),
           h(
             'label',
             { className: 'gk-field', style: { display: 'inline-block', width: '48%', marginRight: '4%' } },
@@ -3075,62 +3079,155 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
               (topics ?? []).map((topic) => h('option', { key: topic, value: topic }, topic)),
             ),
           ),
+          // 六大块的第 1 块：先写自己的理解与结构，再让 AI 核对。
           h(
-            'label',
-            { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
-            h('span', { className: 'gk-label' }, t('mat.articleStructure')),
-            h('input', {
-              className: 'gk-input',
-              list: 'gk-structure-options',
-              value: form.custom.cf_structure ?? '',
-              placeholder: t('mat.articleStructurePlaceholder'),
-              maxLength: 200,
-              onChange: (event) => setCustom('cf_structure', event.target.value),
+            'div',
+            { className: 'gk-panel', style: { marginTop: 12 } },
+            h('p', { className: 'gk-label' }, t('reading.title')),
+            h('textarea', {
+              className: 'gk-area',
+              rows: 4,
+              value: form.reading,
+              placeholder: t('reading.placeholder'),
+              onChange: (event) => setForm((current) => ({ ...current, reading: event.target.value })),
             }),
             h(
-              'datalist',
-              { id: 'gk-structure-options' },
-              (structures ?? []).map((item) => h('option', { key: item, value: item })),
+              'div',
+              { className: 'gk-actions' },
+              h(
+                'button',
+                { type: 'button', className: 'gk-btn', disabled: busy || readingReviewing, onClick: reviewReading },
+                readingReviewing ? t('reading.reviewing') : t('reading.review'),
+              ),
             ),
+            material.readingReview === null || material.readingReview === undefined
+              ? null
+              : h(
+                  'div',
+                  { className: 'gk-note', style: { marginTop: 8 } },
+                  h('p', { className: 'gk-label' }, t('reading.verdict', { verdict: material.readingReview.verdict })),
+                  (material.readingReview.hits ?? []).length === 0
+                    ? null
+                    : h('p', { className: 'gk-kv' }, `${t('reading.hits')}：${material.readingReview.hits.join('；')}`),
+                  (material.readingReview.misses ?? []).length === 0
+                    ? null
+                    : h(
+                        'p',
+                        { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                        `${t('reading.misses')}：${material.readingReview.misses.join('；')}`,
+                      ),
+                  material.readingReview.corrected === ''
+                    ? null
+                    : h(
+                        'p',
+                        { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
+                        `${t('reading.corrected')}：\n${material.readingReview.corrected}`,
+                      ),
+                ),
           ),
-          h('p', { className: 'gk-kv', style: { margin: '2px 0 8px' } }, t('mat.articleStructureHint')),
-          // The form follows 「拆解设置」: user order, user names, custom fields last
-          // class citizens no more. Built-ins keep their own input/prompt.
-          fieldList(fields).map((field) => {
-            const label = fieldLabel(field, t)
-            const isCustom = field.kind === 'custom'
-            const value = isCustom ? form.custom[field.id] ?? '' : form[field.id] ?? ''
-            const change = isCustom ? (next) => setCustom(field.id, next) : set(field.id)
-            const note = fix(field.id)
-            const tag = t(FIELD_TAG[field.id] ?? 'tag.you')
-            return ONE_LINE_FIELDS.has(field.id)
-              ? h(Field, {
-                  key: field.id,
-                  label,
-                  value,
-                  onChange: change,
-                  placeholder: FIELD_PLACEHOLDER[field.id],
-                  tag,
-                  note,
-                })
-              : h(TextField, {
-                  key: field.id,
-                  label,
-                  value,
-                  onChange: change,
-                  rows: FIELD_ROWS[field.id] ?? 2,
-                  tag,
-                  note,
-                })
+          // 拆解主体：AI 按真卷的 5 种作答要求出题，每类一个作答框。
+          h(
+            'div',
+            { className: 'gk-actions', style: { marginTop: 12 } },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gk-btn gk-btn--solid',
+                disabled: busy || examGenerating,
+                onClick: generateExam,
+              },
+              examGenerating
+                ? t('exam.generating')
+                : material.exam
+                  ? t('exam.regenerate')
+                  : t('exam.generate'),
+            ),
+            material.exam?.model ? h('span', { className: 'gk-kv' }, material.exam.model) : null,
+          ),
+          material.exam
+            ? null
+            : h('p', { className: 'gk-kv', style: { margin: '4px 0 8px' } }, t('exam.hint')),
+          EXAM_KINDS.map((spec) => {
+            const question = (material.exam?.questions ?? []).find((item) => item.kind === spec.kind)
+            const graded = material.examGrade?.items?.[spec.kind]
+            return h(
+              'div',
+              { key: spec.kind, className: 'gk-panel', style: { marginTop: 10 } },
+              h('p', { className: 'gk-label' }, `${t(spec.label)} · ${spec.score} 分 · ${spec.chars} 字`),
+              question === undefined
+                ? h('p', { className: 'gk-hint' }, t('exam.notGenerated'))
+                : h(
+                    'div',
+                    null,
+                    h(
+                      'p',
+                      { className: 'gk-item-stem', style: { margin: '4px 0 6px', WebkitLineClamp: 0 } },
+                      question.stem,
+                    ),
+                    (question.requirements ?? []).length === 0
+                      ? null
+                      : h(
+                          'ol',
+                          { className: 'gk-points', style: { margin: '0 0 8px', paddingLeft: 20 } },
+                          question.requirements.map((line, index) => h('li', { key: index }, line)),
+                        ),
+                  ),
+              graded === undefined
+                ? null
+                : h(
+                    'div',
+                    { className: 'gk-note', style: { margin: '0 0 8px' } },
+                    h('p', { className: 'gk-label' }, t('exam.gradeScore', { score: graded.score, total: spec.score })),
+                    (graded.hits ?? []).length === 0
+                      ? null
+                      : h('p', { className: 'gk-kv' }, `${t('exam.gradeHits')}：${graded.hits.join('；')}`),
+                    (graded.misses ?? []).length === 0
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                          `${t('exam.gradeMisses')}：${graded.misses.join('；')}`,
+                        ),
+                    graded.comment === '' ? null : h('p', { className: 'gk-kv' }, graded.comment),
+                    graded.fix === ''
+                      ? null
+                      : h('p', { className: 'gk-kv', style: { fontWeight: 600 } }, t('exam.gradeFix', { text: graded.fix })),
+                  ),
+              h('textarea', {
+                className: 'gk-area',
+                rows: 5,
+                value: form.examAnswers[spec.kind] ?? '',
+                placeholder: t('exam.answerPlaceholder'),
+                onChange: (event) =>
+                  setForm((current) => ({
+                    ...current,
+                    examAnswers: { ...current.examAnswers, [spec.kind]: event.target.value },
+                  })),
+              }),
+            )
           }),
-          error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
-          saveNote === null
+          material.examGrade === null || material.examGrade === undefined
             ? null
             : h(
                 'div',
-                { className: 'gk-note', style: saved?.passed ? undefined : { color: 'var(--dsw-alias-state-error-primary)' } },
-                saveNote,
+                { className: 'gk-note', style: { marginTop: 10 } },
+                h(
+                  'p',
+                  { className: 'gk-label' },
+                  t('exam.gradeTotal', {
+                    score: EXAM_KINDS.reduce(
+                      (sum, spec) => sum + (material.examGrade.items?.[spec.kind]?.score ?? 0),
+                      0,
+                    ),
+                  }),
+                ),
+                material.examGrade.overall === ''
+                  ? null
+                  : h('p', { className: 'gk-kv' }, t('exam.gradeOverall', { text: material.examGrade.overall })),
               ),
+          error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
+          saveNote === null ? null : h('div', { className: 'gk-note' }, saveNote),
           ),
         ),
       )
@@ -4185,12 +4282,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
               text: detail.text,
               truncated: detail.truncated,
               frameworks: state.frameworks,
-              structures: [...new Set([
-                ...STRUCTURE_PRESETS,
-                ...(state.materials ?? [])
-                  .map((item) => String(item.custom?.cf_structure ?? '').trim())
-                  .filter((item) => item !== ''),
-              ])],
               topics: state.topics,
               grade: state.grade,
               fields: state.fields,
@@ -4380,7 +4471,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                     'div',
                     { className: 'gk-item-main' },
                     h('p', { className: 'gk-item-stem' }, material.parsed && material.title ? material.title : material.name),
-                    h('p', { className: 'gk-item-meta', title: material.suggestion || undefined },
+                    h('p', { className: 'gk-item-meta', title: (material.kind === 'article' ? examSuggestionOf(material, t) : material.suggestion) || undefined },
                       [
                         material.kind === 'exam' ? t('mat.exams') : material.kind === 'essay' ? t('mat.essays') : t('mat.articles'),
                         material.origin || null,
@@ -4391,7 +4482,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                             : t('mat.shenlun')
                           : null,
                         material.kind === 'article'
-                          ? `${material.parsed ? '●' : '○'} ${material.parsed ? t('mat.parsed') : t('mat.unparsed')}`
+                          ? `${material.exam ? '●' : '○'} ${material.exam ? t('mat.examReady') : t('mat.examNotReady')}`
                           : material.kind === 'exam'
                             ? material.split > 0
                               ? t('mat.splitCount', { n: material.split })
@@ -4399,8 +4490,18 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                             : null,
                         t('mat.chars', { n: material.chars }),
                         material.auto?.topic ?? null,
-                        material.grade ? t('grade.score', { n: material.grade.score }) : null,
-                        material.suggestion ? t('grade.suggestion', { text: material.suggestion }) : null,
+                        material.kind === 'article'
+                          ? material.examGrade
+                            ? t('mat.examGradedShort', { n: examTotalOf(material) })
+                            : null
+                          : material.grade
+                            ? t('grade.score', { n: material.grade.score })
+                            : null,
+                        material.kind === 'article'
+                          ? examSuggestionOf(material, t)
+                          : material.suggestion
+                            ? t('grade.suggestion', { text: material.suggestion })
+                            : null,
                         material.warning ? warningOf(material, t) : null,
                       ]
                         .filter(Boolean)
@@ -5720,6 +5821,35 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
     }
 
+    // 一个渲染错误不应该把整个 DSH 客户端带崩：包一层错误边界，只坏这个面板。
+    class PanelBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { error: null }
+      }
+      static getDerivedStateFromError(error) {
+        return { error }
+      }
+      componentDidCatch(error) {
+        console.error('focus-loop panel error:', error)
+      }
+      render() {
+        if (this.state.error !== null) {
+          return h(
+            'div',
+            { className: 'gk-root' },
+            h('style', null, CSS),
+            h(
+              'p',
+              { className: 'gk-error', role: 'alert' },
+              '面板渲染出错：' + String(this.state.error?.message ?? this.state.error),
+            ),
+          )
+        }
+        return this.props.children
+      }
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, DICTIONARIES))
       const translate = ctx.locale.bind(NS)
@@ -5732,7 +5862,10 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
 
       ctx.slots.inject('main', () =>
-        ctx.slots.register({ name: 'main', key: PANEL_ID }, () => h(Ctx.Provider, { value: ctx }, h(Page))),
+        ctx.slots.register(
+          { name: 'main', key: PANEL_ID },
+          () => h(PanelBoundary, null, h(Ctx.Provider, { value: ctx }, h(Page))),
+        ),
       )
     }
 

@@ -130,16 +130,7 @@ const GITHUB_REPO = 'DaleksInGHB/gwy'
 const EXAM_DIR = '国考/试卷'
 const ANSWERS_DIR = '国考/答案'
 
-/** 300-day plan: module quotas from the study design, one unit per non-recap day. */
-const PLAN_START = '2026-11-10'
-const PLAN_DAYS = 300
-const PLAN_QUOTA = [
-  ['资料分析', 50],
-  ['判断推理', 48],
-  ['言语理解', 48],
-  ['数量关系', 32],
-  ['申论', 48],
-]
+/** 计划从今天起算，到 2027-10-31；只排素材 + 真题（不再有 300 天教案主线）。 */
 
 /** Editable pull sources. Stored next to the snapshots, not in the event log. */
 const DEFAULT_SOURCES = [
@@ -239,6 +230,17 @@ export function apply(ctx, config) {
     return dayKey(date)
   }
   const today = () => dayKey()
+
+  // 总任务从今天起算；终点固定 2027-10-31。计划只排素材 + 真题。
+  const PLAN_START = today()
+  const PLAN_END = '2027-10-31'
+  const PLAN_DAYS = Math.max(
+    1,
+    Math.round(
+      (Date.parse(`${PLAN_END}T00:00:00Z`) - Date.parse(`${PLAN_START}T00:00:00Z`)) / 86400000,
+    ) + 1,
+  )
+  const PLAN_PAPER_YEARS = ['2024', '2025', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016']
 
   /* ----------------------------------------------------------- curriculum */
 
@@ -371,16 +373,38 @@ export function apply(ctx, config) {
     return { days, deferred }
   }
 
-  /** The plan as data: the latest rebalance, if any, is applied on top. */
-  const planOf = (state) => {
-    const latest = state?.rebalances === undefined ? null : [...state.rebalances.values()].pop()
-    if (latest === undefined || latest === null) return layoutPlan(BASE_QUEUE, null).days
-    const first = layoutPlan(BASE_QUEUE, latest.directive)
-    if (first.deferred.length === 0) return first.days
-    // The skipped lecture-days are not lost: they go after all normal content,
-    // and the same slots are skipped again so the cut still holds.
-    const queue = [...BASE_QUEUE, ...first.deferred.map((slot) => ({ ...slot, kind: 'train', deferred: true }))]
-    return layoutPlan(queue, { skip: latest.directive?.skip ?? [], extra: latest.directive?.extra ?? [] }).days
+  /**
+   * The plan as data: one article a day, plus 20 papers (10 years × 行测/申论)
+   * spread over the first ten months. No lecture queue any more.
+   */
+  const planOf = () => {
+    const days = []
+    for (let index = 0; index < PLAN_DAYS; index += 1) {
+      days.push({ date: shift(PLAN_START, index), day: index + 1, kind: 'article' })
+    }
+    const byMonth = new Map()
+    for (const entry of days) {
+      const month = entry.date.slice(0, 7)
+      if (!byMonth.has(month)) byMonth.set(month, [])
+      byMonth.get(month).push(entry)
+    }
+    const months = [...byMonth.keys()].sort()
+    for (let index = 0; index < Math.min(PLAN_PAPER_YEARS.length, months.length); index += 1) {
+      const monthDays = byMonth.get(months[index])
+      const first = monthDays[Math.floor(monthDays.length / 3)]
+      const second = monthDays[Math.floor((monthDays.length * 2) / 3)]
+      if (first !== undefined) {
+        first.kind = 'paper'
+        first.paperKind = 'xingce'
+        first.year = PLAN_PAPER_YEARS[index]
+      }
+      if (second !== undefined && second !== first) {
+        second.kind = 'paper'
+        second.paperKind = 'shenlun'
+        second.year = PLAN_PAPER_YEARS[index]
+      }
+    }
+    return days
   }
 
   const isSunday = (key) => {
@@ -687,6 +711,72 @@ export function apply(ctx, config) {
       return ''
     }
   }
+
+  /**
+   * Where a question came from: a piece of 素材 (label + date), or a 真题
+   * (行测/申论 + year). Displayed on the 错题 page.
+   */
+  const materialSourceOf = (material) => {
+    if (material === null || material === undefined) return null
+    if (material.kind === 'article') {
+      const label =
+        material.sourceLabel ||
+        (typeof material.edition === 'string' && material.edition !== ''
+          ? String(material.edition).split(' ')[0]
+          : '') ||
+        sourceHost(material.sourceUrl)
+      return {
+        type: 'article',
+        year: '',
+        label: label || '',
+        date: material.articleDate || dateFromUrl(material.sourceUrl) || String(material.createdAt ?? '').slice(0, 10),
+        materialId: material.id,
+        materialTitle: String(material.title || material.name || '').replace(/\.(txt|pdf|docx?|md)$/i, ''),
+        materialKind: 'article',
+      }
+    }
+    const yearHit = /(20\d{2})/.exec(`${material.title ?? ''} ${material.name ?? ''} ${material.edition ?? ''}`)
+    return {
+      type: (material.paper || paperFromName(material.name)) === 'shenlun' ? 'shenlun' : 'xingce',
+      year:
+        yearHit === null
+          ? typeof material.articleDate === 'string'
+            ? material.articleDate.slice(0, 4)
+            : ''
+          : yearHit[1],
+      label: '',
+      date: '',
+      materialId: material.id,
+      materialTitle: String(material.title || material.name || '').replace(/\.(txt|pdf|docx?|md)$/i, ''),
+      materialKind: material.kind,
+    }
+  }
+
+  const questionSourceFields = (material, body) => {
+    const source = materialSourceOf(material)
+    if (source !== null) return source
+    return {
+      type: ['article', 'xingce', 'shenlun'].includes(body?.sourceType) ? body.sourceType : '',
+      year: String(body?.sourceYear ?? '').replace(/[^\d]/g, '').slice(0, 4),
+      label: String(body?.sourceLabel ?? '').trim().slice(0, 60),
+      date: String(body?.sourceDate ?? '').trim().slice(0, 10),
+    }
+  }
+
+  const questionOptions = (value) => {
+    if (!Array.isArray(value)) return []
+    const out = []
+    for (const item of value.slice(0, 10)) {
+      if (item === null || typeof item !== 'object') continue
+      const letter = String(item.letter ?? '').trim().toUpperCase().slice(0, 2)
+      const text = String(item.text ?? '').trim().slice(0, 500)
+      if (text === '') continue
+      out.push({ letter, text })
+    }
+    return out
+  }
+
+  const questionKeyOf = (value) => String(value ?? '').trim().toUpperCase().slice(0, 4)
 
   const saveMaterial = (name, buffer, extra = {}) => {
     const ext = extname(name).toLowerCase().replace('.', '')
@@ -1489,10 +1579,10 @@ export function apply(ctx, config) {
   }
 
   /** 五题批改：按题给训练估分 + 采分点 + 改法，不承诺官方分。 */
-  const examGradePrompt = (material, text, exam, answers, style) => {
+  const examGradePrompt = (material, text, exam, answers, style, kinds = EXAM_KINDS) => {
     const lines = [
       '你是国考申论阅卷人（训练估分，不是官方评分）。' + STYLE_HINTS[style],
-      '下面是一篇文章、5 道申论题和学习者的作答。逐题批改。',
+      `下面是一篇文章、${kinds.length} 道申论题和学习者的作答。逐题批改。`,
       '每题输出：',
       '- score：整数，0 到该题满分；',
       '- hits：写到的采分点，每条≤30字，最多 5 条；',
@@ -1500,11 +1590,16 @@ export function apply(ctx, config) {
       '- comment：结构、语言、字数、是否结合材料的诊断，≤80字；',
       '- fix：最该改的一条，给可直接照做的改法，≤80字。',
       '不要空夸，不要承诺官方分数。只输出 JSON：',
-      '{"items":{"summary":{"score":8,"hits":["…"],"misses":["…"],"comment":"…","fix":"…"},"view":{"score":8},"comment":{"score":12},"advice":{"score":12},"essay":{"score":20}},"overall":"总体评价≤100字"}',
+      JSON.stringify({
+        items: Object.fromEntries(
+          kinds.map((spec) => [spec.kind, { score: 0, hits: ['…'], misses: ['…'], comment: '…', fix: '…' }]),
+        ),
+        overall: '总体评价≤100字',
+      }),
       '',
       '题目和作答：',
     ]
-    for (const spec of EXAM_KINDS) {
+    for (const spec of kinds) {
       const question = (exam.questions ?? []).find((item) => item.kind === spec.kind)
       lines.push(`【${spec.kind}】${spec.label} ${spec.score} 分，${spec.maxChars} 字左右`)
       lines.push(`题干：${question?.stem ?? '（缺失）'}`)
@@ -1915,8 +2010,26 @@ export function apply(ctx, config) {
             const nextAnswers = Object.fromEntries(
               EXAM_KINDS.map((spec) => [spec.kind, String(body.examAnswers[spec.kind] ?? '').slice(0, 6000)]),
             )
-            // 改了答案，旧的批改结果就过期了。
-            if (JSON.stringify(nextAnswers) !== JSON.stringify(material.examAnswers ?? {})) material.examGrade = null
+            // 只让答案变了的题作废；其他题的批改保留。
+            const previous = material.examGrade
+            if (previous !== null && previous !== undefined) {
+              const previousAnswers = previous.answers ?? {}
+              const items = { ...(previous.items ?? {}) }
+              let dropped = false
+              for (const spec of EXAM_KINDS) {
+                if (
+                  previousAnswers[spec.kind] === undefined ||
+                  previousAnswers[spec.kind] !== nextAnswers[spec.kind]
+                ) {
+                  if (items[spec.kind] !== undefined) dropped = true
+                  delete items[spec.kind]
+                }
+              }
+              material.examGrade =
+                Object.keys(items).length === 0
+                  ? null
+                  : { ...previous, items, answers: nextAnswers, overall: dropped ? '' : previous.overall }
+            }
             material.examAnswers = nextAnswers
           }
           if (typeof body.reading === 'string') {
@@ -2021,10 +2134,14 @@ export function apply(ctx, config) {
         case 'article.exam.grade': {
           const material = materials.get(body.materialId)
           if (material !== undefined) {
+            const answers =
+              body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)
+                ? Object.fromEntries(
+                    EXAM_KINDS.map((spec) => [spec.kind, String(body.answers[spec.kind] ?? '').slice(0, 6000)]),
+                  )
+                : (material.examAnswers ?? {})
             if (body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)) {
-              material.examAnswers = Object.fromEntries(
-                EXAM_KINDS.map((spec) => [spec.kind, String(body.answers[spec.kind] ?? '').slice(0, 6000)]),
-              )
+              material.examAnswers = answers
             }
             const items = {}
             for (const spec of EXAM_KINDS) {
@@ -2040,6 +2157,8 @@ export function apply(ctx, config) {
             }
             material.examGrade = {
               items,
+              // The answers this grade was based on; a later edit invalidates only that kind.
+              answers,
               overall: String(body.overall ?? ''),
               model: String(body.model ?? ''),
               at: event.at,
@@ -2053,9 +2172,24 @@ export function apply(ctx, config) {
             module: String(body.module ?? ''),
             skill: String(body.skill ?? ''),
             stem: String(body.stem ?? ''),
-            options: [],
+            options: Array.isArray(body.options) ? body.options : [],
             answer: String(body.answer ?? ''),
+            key: String(body.key ?? ''),
+            no: Number(body.no) || 0,
             frameworkId: typeof body.frameworkId === 'string' ? body.frameworkId : null,
+            materialId: typeof body.materialId === 'string' && body.materialId !== '' ? body.materialId : null,
+            sourceType: String(body.sourceType ?? ''),
+            sourceYear: String(body.sourceYear ?? ''),
+            sourceLabel: String(body.sourceLabel ?? ''),
+            sourceDate: String(body.sourceDate ?? ''),
+            userAnswer: String(body.userAnswer ?? ''),
+            aiScore: Number(body.aiScore) || 0,
+            aiTotal: Number(body.aiTotal) || 0,
+            aiComment: String(body.aiComment ?? ''),
+            aiFix: String(body.aiFix ?? ''),
+            aiHits: Array.isArray(body.aiHits) ? body.aiHits.map(String) : [],
+            aiMisses: Array.isArray(body.aiMisses) ? body.aiMisses.map(String) : [],
+            logged: body.logged === true,
             createdAt: event.at,
             timed: 0,
             wrong: 0,
@@ -2081,6 +2215,11 @@ export function apply(ctx, config) {
               lecture: typeof item.lecture === 'string' ? item.lecture : '',
               frameworkId: null,
               materialId: typeof body.materialId === 'string' ? body.materialId : null,
+              sourceType: String(body.sourceType ?? ''),
+              sourceYear: String(body.sourceYear ?? ''),
+              sourceLabel: String(body.sourceLabel ?? ''),
+              sourceDate: String(body.sourceDate ?? ''),
+              logged: false,
               createdAt: event.at,
               timed: 0,
               wrong: 0,
@@ -2089,6 +2228,28 @@ export function apply(ctx, config) {
               lastAt: null,
             })
           }
+          break
+        }
+        case 'question.update': {
+          const question = questions.get(String(body.questionId ?? ''))
+          if (question === undefined) break
+          question.module = String(body.module ?? question.module)
+          question.skill = String(body.skill ?? question.skill)
+          question.stem = String(body.stem ?? question.stem)
+          question.options = Array.isArray(body.options) ? body.options : question.options
+          question.answer = String(body.answer ?? question.answer)
+          question.key = String(body.key ?? question.key)
+          question.no = Number(body.no) || question.no || 0
+          question.frameworkId = typeof body.frameworkId === 'string' ? body.frameworkId : null
+          question.materialId = typeof body.materialId === 'string' && body.materialId !== '' ? body.materialId : null
+          question.sourceType = String(body.sourceType ?? question.sourceType ?? '')
+          question.sourceYear = String(body.sourceYear ?? question.sourceYear ?? '')
+          question.sourceLabel = String(body.sourceLabel ?? question.sourceLabel ?? '')
+          question.sourceDate = String(body.sourceDate ?? question.sourceDate ?? '')
+          break
+        }
+        case 'question.remove': {
+          questions.delete(String(body.questionId ?? ''))
           break
         }
         case 'answer.keys': {
@@ -2643,6 +2804,24 @@ export function apply(ctx, config) {
       }
     }
     const settings = readSettings()
+    const materialById = new Map(state.materials.map((material) => [material.id, material]))
+    const lastWrongByQuestion = new Map()
+    for (const [entry, value] of state.answers.entries()) {
+      const parts = entry.split('|')
+      if (parts.length !== 3) continue
+      const [date, questionId, mode] = parts
+      if (value?.correct === true) continue
+      const prior = lastWrongByQuestion.get(questionId)
+      if (prior === undefined || date >= prior.date) {
+        lastWrongByQuestion.set(questionId, {
+          date,
+          mode,
+          chosen: String(value?.chosen ?? ''),
+          seconds: Number(value?.seconds) || 0,
+          timedOut: value?.timedOut === true,
+        })
+      }
+    }
     const ids = taskIds(key)
     const due = dueCards(state, key)
     const doneToday = state.completed.get(key) ?? []
@@ -2698,11 +2877,7 @@ export function apply(ctx, config) {
     const unitTitle =
       todayLecture !== null
         ? `${todayLecture.module} · 第 ${todayLecture.no} 讲 ${todayLecture.title}（${todayEntry.inLecture}/${todayEntry.days}）${todayEntry.repeat === true ? ' · 加练' : ''}`
-        : todayEntry === null
-          ? ''
-          : todayEntry.kind === 'recap'
-            ? '复盘日 · 清逾期与错题'
-            : '套题日 · 整卷限时'
+        : ''
 
     const tasks = [
       {
@@ -2931,17 +3106,46 @@ export function apply(ctx, config) {
           return acc
         }, {}),
       },
-      questions: state.questions.slice(0, 40).map((question) => ({
-        id: question.id,
-        module: question.module,
-        skill: question.skill,
-        stem: question.stem,
-        frameworkId: question.frameworkId,
-        lecture: question.lecture ?? '',
-        timed: question.timed,
-        wrong: question.wrong,
-        untimed: question.untimed,
-      })),
+      questions: state.questions.slice(0, 500).map((question) => {
+        const material = question.materialId ? materialById.get(question.materialId) : undefined
+        const source = material !== undefined ? materialSourceOf(material) : null
+        return {
+          id: question.id,
+          module: question.module,
+          skill: question.skill,
+          stem: question.stem,
+          options: question.options ?? [],
+          answer: question.answer ?? '',
+          key: question.key ?? '',
+          no: question.no ?? 0,
+          materialId: question.materialId ?? null,
+          source:
+            source ?? {
+              type: question.sourceType ?? '',
+              year: question.sourceYear ?? '',
+              label: question.sourceLabel ?? '',
+              date: question.sourceDate ?? '',
+              materialId: null,
+              materialTitle: '',
+              materialKind: '',
+            },
+          lastWrong: lastWrongByQuestion.get(question.id) ?? null,
+          logged: question.logged === true,
+          userAnswer: question.userAnswer ?? '',
+          aiScore: Number(question.aiScore) || 0,
+          aiTotal: Number(question.aiTotal) || 0,
+          aiComment: question.aiComment ?? '',
+          aiFix: question.aiFix ?? '',
+          aiHits: question.aiHits ?? [],
+          aiMisses: question.aiMisses ?? [],
+          frameworkId: question.frameworkId,
+          lecture: question.lecture ?? '',
+          timed: question.timed,
+          wrong: question.wrong,
+          untimed: question.untimed,
+          createdAt: question.createdAt,
+        }
+      }),
       // The panel filters, sorts and pages client-side, so it needs the whole
       // library, not a 30-row window: a few hundred pulls would otherwise vanish.
       materials: state.materials.slice(0, 500).map((material) => ({
@@ -3052,25 +3256,20 @@ export function apply(ctx, config) {
         days: PLAN_DAYS_LIST,
         done: doneMap,
         today: todayEntry,
-        // Last weekly re-cut (Sunday), plus what the next one would do right now.
-        adjust:
-          latestRebalance === null
-            ? null
-            : { at: latestRebalance.at, summary: latestRebalance.summary, decisions: latestRebalance.decisions },
-        proposal: { summary: rebalanceProposal.summary, decisions: rebalanceProposal.decisions },
+        // 计划已改成素材 + 真题，旧的「每周重排教案」不再适用。
+        adjust: null,
+        proposal: { summary: '', decisions: [] },
       },
       // 学习计划页：总量 → 按月 → 按日。总量是有限的（10 年真题 + 每天 1 篇素材），
       // 所以这里先把账算平，再把 12 个月和每天的量拆出来。
       study: (() => {
         const horizonStart = PLAN_START
-        const horizonEnd = '2027-10-31'
-        const dayCount = (from, to) =>
-          Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
-        const totalDays = dayCount(horizonStart, horizonEnd) + 1
+        const horizonEnd = PLAN_END
+        const totalDays = PLAN_DAYS
         const exams = state.materials.filter((material) => material.kind === 'exam')
         const articles = state.materials.filter((material) => material.kind === 'article')
-        // 10 年国考，每年行测 + 申论各一套；先做新的，早年卷留到后面二刷。
-        const examYears = ['2024', '2025', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016']
+        // 10 年国考，每年行测 + 申论各一套；真题页没全部导入时，仍按这个数排。
+        const examYears = PLAN_PAPER_YEARS
         const plan = planOf(state)
         const byDate = new Map(plan.map((entry) => [entry.date, entry]))
         const phaseOf = (date) =>
@@ -3088,40 +3287,38 @@ export function apply(ctx, config) {
           const bucket = buckets.get(month) ?? {
             month,
             days: 0,
-            lectureDays: 0,
+            papers: 0,
+            paperYears: [],
             recapDays: 0,
             mockDays: 0,
             restDays: 0,
             fullDays: 0,
             partDays: 0,
-            modules: {},
           }
           bucket.days += 1
           const entry = byDate.get(date)
           if (entry === undefined) bucket.restDays += 1
-          else if (entry.kind === 'recap') bucket.recapDays += 1
+          else if (entry.kind === 'paper') {
+            bucket.papers += 1
+            if (typeof entry.year === 'string' && entry.year !== '' && !bucket.paperYears.includes(entry.year)) {
+              bucket.paperYears.push(entry.year)
+            }
+          } else if (entry.kind === 'recap') bucket.recapDays += 1
           else if (entry.kind === 'mock') bucket.mockDays += 1
-          else {
-            bucket.lectureDays += 1
-            if (entry.module !== undefined) bucket.modules[entry.module] = (bucket.modules[entry.module] ?? 0) + 1
-          }
           const done = (state.completed.get(date) ?? []).length
           if (done >= 4) bucket.fullDays += 1
           else if (done > 0) bucket.partDays += 1
           buckets.set(month, bucket)
         }
-        const months = [...buckets.values()].map((bucket, index) => ({
+        const months = [...buckets.values()].map((bucket) => ({
           ...bucket,
           phase: phaseOf(`${bucket.month}-01`),
-          examYear: index < examYears.length ? examYears[index] : '',
-          papers: index < examYears.length ? 2 : 0,
+          examYear: bucket.paperYears[0] ?? '',
           articles: bucket.days,
-          writes: Math.max(1, Math.round(bucket.days / 7)),
           active: key.slice(0, 7) === bucket.month,
         }))
         const totals = {
           days: totalDays,
-          lectures: LECTURES.length,
           papers: examYears.length * 2,
           papersHave: exams.length,
           // 国考行测 130 题左右一套，申论 5 题一套：够用来做"每天几题"的除法。
@@ -3129,7 +3326,6 @@ export function apply(ctx, config) {
           essayQuestions: examYears.length * 5,
           articles: totalDays,
           articlesHave: articles.length,
-          writes: months.reduce((sum, month) => sum + month.writes, 0),
           questions: state.questions.length,
           questionsFromPaper: state.questions.filter(
             (question) => typeof question.materialId === 'string' && question.materialId !== '',
@@ -3149,8 +3345,7 @@ export function apply(ctx, config) {
           perDay: {
             questions: Math.max(1, Math.round(totals.examQuestions / totalDays)),
             articles: 1,
-            lecturesPerWeek: Number((totals.lectures / (totalDays / 7)).toFixed(1)),
-            writesPerMonth: months[0]?.writes ?? 4,
+            papersPerMonth: Number((totals.papers / Math.max(1, months.length)).toFixed(1)),
           },
         }
       })(),
@@ -3297,6 +3492,18 @@ export function apply(ctx, config) {
         if (!Array.isArray(SKILLS[module])) return { ok: false, error: 'module-required' }
         const skill = String(body.skill ?? '')
         if (!SKILLS[module].includes(skill)) return { ok: false, error: 'skill-required' }
+        const material = typeof body.materialId === 'string' ? state.materials.find((item) => item.id === body.materialId) : undefined
+        const source = questionSourceFields(material, body)
+        // 同一篇文章同一道题（连同我的作答）只记一次错题。
+        if (material !== undefined) {
+          const existing = state.questions.find(
+            (item) =>
+              item.materialId === material.id &&
+              item.stem === String(body.stem ?? '') &&
+              (item.userAnswer ?? '') === String(body.userAnswer ?? ''),
+          )
+          if (existing !== undefined) return { ok: true, existing: true }
+        }
         append({
           type: 'question.add',
           payload: {
@@ -3305,9 +3512,64 @@ export function apply(ctx, config) {
             skill,
             stem: String(body.stem ?? '').slice(0, 2000),
             answer: String(body.answer ?? '').slice(0, 2000),
+            key: questionKeyOf(body.key),
+            options: questionOptions(body.options),
+            no: Number(body.no) || 0,
+            materialId: material?.id ?? null,
+            sourceType: source.type,
+            sourceYear: source.year,
+            sourceLabel: source.label,
+            sourceDate: source.date,
+            frameworkId: typeof body.frameworkId === 'string' ? body.frameworkId : null,
+            // Article AI question: what the learner wrote and what the model said.
+            userAnswer: String(body.userAnswer ?? '').slice(0, 4000),
+            aiScore: Number(body.aiScore) || 0,
+            aiTotal: Number(body.aiTotal) || 0,
+            aiComment: String(body.aiComment ?? '').slice(0, 400),
+            aiFix: String(body.aiFix ?? '').slice(0, 400),
+            aiHits: Array.isArray(body.aiHits) ? body.aiHits.map(String).slice(0, 8) : [],
+            aiMisses: Array.isArray(body.aiMisses) ? body.aiMisses.map(String).slice(0, 8) : [],
+            logged: true,
+          },
+        })
+        return { ok: true }
+      }
+
+      case 'question.update': {
+        const question = state.questions.find((item) => item.id === body.questionId)
+        if (question === undefined) return { ok: false, error: 'question-not-found' }
+        const module = String(body.module ?? question.module)
+        if (!Array.isArray(SKILLS[module])) return { ok: false, error: 'module-required' }
+        const skill = String(body.skill ?? question.skill)
+        if (!SKILLS[module].includes(skill)) return { ok: false, error: 'skill-required' }
+        const material = typeof body.materialId === 'string' ? state.materials.find((item) => item.id === body.materialId) : undefined
+        const source = questionSourceFields(material, body)
+        append({
+          type: 'question.update',
+          payload: {
+            questionId: question.id,
+            module,
+            skill,
+            stem: String(body.stem ?? question.stem ?? '').slice(0, 2000),
+            answer: String(body.answer ?? question.answer ?? '').slice(0, 2000),
+            key: body.key === undefined ? (question.key ?? '') : questionKeyOf(body.key),
+            options: body.options === undefined ? (question.options ?? []) : questionOptions(body.options),
+            no: body.no === undefined ? (question.no ?? 0) : Number(body.no) || 0,
+            materialId: material?.id ?? null,
+            sourceType: source.type,
+            sourceYear: source.year,
+            sourceLabel: source.label,
+            sourceDate: source.date,
             frameworkId: typeof body.frameworkId === 'string' ? body.frameworkId : null,
           },
         })
+        return { ok: true }
+      }
+
+      case 'question.remove': {
+        const question = state.questions.find((item) => item.id === body.questionId)
+        if (question === undefined) return { ok: false, error: 'question-not-found' }
+        append({ type: 'question.remove', payload: { questionId: question.id } })
         return { ok: true }
       }
 
@@ -3485,6 +3747,10 @@ export function apply(ctx, config) {
         const settings = readSettings()
         const grade = settings.grade
         if (grade.provider === '' || grade.model === '') return { ok: false, error: 'model-not-configured' }
+        // `kind` 为空 = 五题一起批；给了某一类 = 只批这一道，其余结果保留。
+        const kind = String(body.kind ?? '')
+        if (kind !== '' && !EXAM_KINDS.some((spec) => spec.kind === kind)) return { ok: false, error: 'bad-kind' }
+        const kinds = kind === '' ? EXAM_KINDS : EXAM_KINDS.filter((spec) => spec.kind === kind)
         const source =
           body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)
             ? body.answers
@@ -3492,27 +3758,47 @@ export function apply(ctx, config) {
         const answers = Object.fromEntries(
           EXAM_KINDS.map((spec) => [spec.kind, String(source[spec.kind] ?? '').trim().slice(0, 6000)]),
         )
-        if (EXAM_KINDS.every((spec) => answers[spec.kind] === '')) return { ok: false, error: 'answers-required' }
+        if (kinds.every((spec) => answers[spec.kind] === '')) return { ok: false, error: 'answers-required' }
         const found = readMaterial(material.id)
         const articleText = found === null ? '' : found.text.replace(/\s+/g, ' ').trim()
         if (articleText.length < 200) return { ok: false, error: 'no-text' }
         const result = await completeText({
           provider: grade.provider,
           model: grade.model,
-          maxTokens: 2800,
-          prompt: examGradePrompt(material, articleText.slice(0, 6000), material.exam, answers, grade.style),
+          maxTokens: kind === '' ? 2800 : 1200,
+          prompt: examGradePrompt(material, articleText.slice(0, 6000), material.exam, answers, grade.style, kinds),
         })
         if (result.ok !== true) return { ok: false, error: result.error }
         const parsed = parseExamGrade(result.text)
         if (parsed === null) return { ok: false, error: 'model-bad-response' }
         const model = `${grade.provider}/${grade.model}`
+        // 单题批改：只取这一题的新结果；其余题保留旧结果，但答案变过的旧结果作废。
+        const parsedItems = {}
+        for (const spec of kinds) {
+          if (parsed.items[spec.kind] !== undefined) parsedItems[spec.kind] = parsed.items[spec.kind]
+        }
+        const previous = material.examGrade
+        const previousItems = previous?.items ?? {}
+        const previousAnswers = previous?.answers ?? {}
+        const items = {}
+        for (const spec of EXAM_KINDS) {
+          if (parsedItems[spec.kind] !== undefined) {
+            items[spec.kind] = parsedItems[spec.kind]
+            continue
+          }
+          if (kind !== '' && previousItems[spec.kind] !== undefined) {
+            const was = previousAnswers[spec.kind]
+            if (was !== undefined && was === answers[spec.kind]) items[spec.kind] = previousItems[spec.kind]
+          }
+        }
+        const overall = kind === '' ? parsed.overall : ''
         append({
           type: 'article.exam.grade',
           payload: {
             materialId: material.id,
             answers,
-            items: parsed.items,
-            overall: parsed.overall,
+            items,
+            overall,
             model,
             usage:
               result.usage === null
@@ -3520,7 +3806,7 @@ export function apply(ctx, config) {
                 : { input: Number(result.usage.input) || 0, output: Number(result.usage.output) || 0 },
           },
         })
-        return { ok: true, grade: parsed, model }
+        return { ok: true, grade: { items, overall }, model }
       }
 
       case 'grade.config.save': {
@@ -3797,10 +4083,15 @@ export function apply(ctx, config) {
         const seen = new Set(state.questions.map((question) => question.stem.slice(0, 40)))
         const fresh = parsed.filter((question) => !seen.has(question.stem.slice(0, 40)))
         if (fresh.length === 0) return { ok: false, error: 'already-split', total: parsed.length }
+        const source = questionSourceFields(material, {})
         append({
           type: 'question.import',
           payload: {
             materialId: material.id,
+            sourceType: source.type,
+            sourceYear: source.year,
+            sourceLabel: source.label,
+            sourceDate: source.date,
             questions: fresh.slice(0, 200).map((question) => ({
               questionId: randomUUID(),
               module: question.module,

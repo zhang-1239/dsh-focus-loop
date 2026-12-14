@@ -39,6 +39,28 @@ window.__ModuleLoader__.load({
       if (material.examGrade === null || material.examGrade === undefined) return t('mat.examGrade')
       return t('mat.examGraded', { n: examTotalOf(material) })
     }
+
+    /**
+     * Article text → paragraphs. Body paragraphs get the 2-character first-line
+     * indent Chinese typesetting expects; the title, byline and source line do not.
+     */
+    const articleLinesOf = (text) => {
+      if (text === '') return null
+      return text.split('\n').map((line, index) => {
+        const trimmed = line.trim()
+        if (trimmed === '') return null
+        const noIndent = index === 0 || /^来源[:：]/.test(trimmed) || /^#/.test(trimmed) || /^>/.test(trimmed)
+        const plain = trimmed.replace(/^#\s*/, '').replace(/^>\s*/, '')
+        return h(
+          'p',
+          {
+            key: `line-${index}`,
+            style: { margin: '0 0 0.35em', textIndent: noIndent ? 0 : '2em', whiteSpace: 'pre-wrap' },
+          },
+          plain,
+        )
+      })
+    }
     // Fallback for the grade panel when an older host sends no field list.
     const GRADE_FIELD_IDS = ['summary', 'why', 'keywords', 'quotes', 'thesis', 'points', 'evidence', 'methods', 'opening', 'closing', 'recall']
     // The reading pane offers exactly two stacks: 宋体 (serif) and 黑体 (sans).
@@ -64,30 +86,31 @@ window.__ModuleLoader__.load({
         'page.subtitle': '今天做完 {n} 件就算打卡；碎片时间做一件也算。',
         tabToday: '今日',
         tabPlan: '计划',
-        'plan.intro2': '我是你的教研老师。总任务是有限的：10 年国考真题（行测 + 申论 20 套）、每天 1 篇评论员文章（3 个来源轮换）、外加 {days} 天教案。先把账算平，再按月拆到 {end}，最后拆到每天。',
+        'plan.subPlan': '总任务',
+        'plan.intro2': '总任务是有限的：10 年国考真题（行测 + 申论 20 套）、每天 1 篇素材；从 {start} 到 {end} 共 {days} 天。先把账算平，再按月拆，最后拆到每天。',
         'plan.method': '四、怎么记（方法）',
         'plan.curve.title': '① 遗忘曲线：忘了再背，等于从头背',
         'plan.curve.data': '艾宾浩斯的经典数据（大致量级）：学完 20 分钟记得 58%，1 小时 44%，1 天剩 33%，2 天 28%，6 天 25%，31 天 21%。也就是说，隔一天再背，你已经丢掉三分之二。',
-        'plan.curve.why': '所以只做两件事：在忘掉之前（第 1 / 2 / 4 / 7 / 15 天）把它拽回来；每次拽回来都要「默写/复述」，不是重读——重读只会让你误以为记得。本插件的复习卡就是按这五个节点排的，每 7 天一个复盘日收逾期。',
+        'plan.curve.why': '所以只做两件事：在忘掉之前（第 1 / 2 / 4 / 7 / 15 天）把它拽回来；每次拽回来都要「默写/复述」，不是重读——重读只会让你误以为记得。本插件的复习卡就是按这五个节点排的。',
         'plan.recite.title': '② 背诵四步：读 → 背 → 默 → 改（王江涛那套路子）',
         'plan.recite.how': '新东方王江涛老师讲作文和词汇时的做法，本质就是「输出倒逼输入」：早上读三遍、划出结构；晚上合上书默写一遍；第二天先默写再对答案，只改错的；第 4 天、第 7 天各回滚一次，每次都先默写再看原文。',
         'plan.recite.map': '在插件里怎么落地：素材页的「复述」= 默写（系统按关键词覆盖率判你漏了什么）；复习卡 = 回滚节点（闭卷 → 对照 → 关掉重答）；费曼输出 = 讲给别人听，讲不圆的地方就是漏洞。',
         'plan.times.title': '③ 时间不够时：节点不动，只减每天新学的量',
-        'plan.times.rows': '长期（本页这版，356 天）：每天 1 讲 + 1 篇素材 + 每天的那几道题；复习 1/2/4/7/15 天。\n加速（90 天）：每天 2 讲 + 2 篇素材；15 天档并入复盘日，其余节点不动。\n冲刺（30 天）：每天 3 讲 + 1 套真题 + 1 篇默写；只保留 1/2/4/7 天四个节点。\n10 天抢救：每天 1 套真题 + 1 篇评论员文章，当天背、当晚默写、次日回滚、第 4 天再回滚一次。\n节点永远不动：时间紧就少学新的，别把复习往后拖——拖过去的那一天，等于白学。',
+        'plan.times.rows': '长期（本页这版）：每天 1 篇素材 + 每天那几道题；复习 1/2/4/7/15 天；真题按计划里的真题日做。\n加速（90 天）：每天 2 篇素材；15 天档并入复盘日，其余节点不动。\n冲刺（30 天）：每天 1 套真题 + 1 篇素材；只保留 1/2/4/7 天四个节点。\n10 天抢救：每天 1 套真题 + 1 篇素材，当天背、当晚默写、次日回滚、第 4 天再回滚一次。\n节点永远不动：时间紧就少学新的，别把复习往后拖——拖过去的那一天，等于白学。',
         'plan.taskTitle': '一、总任务：先算账',
         'plan.t.days': '天（{start} → {end} 这一整段）',
         'plan.t.lectures': '讲教案（每讲 1 张复习卡）',
         'plan.t.papers': '套真题（10 年 × 行测/申论）· 已入库在分子',
-        'plan.t.articles': '篇素材（每天 1 篇，3 个来源轮换）· 已入库在分子',
+        'plan.t.articles': '篇素材（每天 1 篇）· 已入库在分子',
         'plan.t.questions': '题（行测 {exam} + 申论 {essay}）',
         'plan.t.writes': '篇默写（每周 1 篇）',
         'plan.perDayTitle': '二、拆到每天：一天的模板',
-        'plan.perDayMath': '除一下就是每天的量：行测 {exam} 题 ÷ {days} 天 ≈ 每天 {per} 题；素材每天 1 篇；教案 ≈ 每周 {lectures} 讲；默写每周 1 篇。做不完就砍「今天新学的讲」，不要砍复习和默写。',
-        'plan.w.weekday': '周一–周五：讲义 1 讲 + 练习 {questions} 题 + 素材 1 篇 + 到期复习卡（约 45–60 分钟）',
-        'plan.w.sat': '周六：行测整卷 1 套（限时 120 分钟）+ 当天对答案、错题归因到微技能',
-        'plan.w.sun': '周日：复盘日——清逾期复习、错题回炉、默写 1 篇；插件会在这天按你的错题重排下周',
+        'plan.perDayMath': '除一下就是每天的量：行测 {exam} 题 ÷ {days} 天 ≈ 每天 {per} 题；素材每天 1 篇；{papers} 套真题按每月 2 套排在前 10 个月。做不完就砍今天新学的量，不要砍复习。',
+        'plan.w.weekday': '周一–周五：练习 {questions} 题 + 素材 1 篇 + 到期复习卡（约 30–45 分钟）',
+        'plan.w.sat': '周六：整卷 / 错题归因（按计划里的真题日做行测或申论）',
+        'plan.w.sun': '周日：复盘日——清逾期复习、错题回炉',
         'plan.todayTitle': '今天（{date}）的 4 件（就是「今日」页那 4 张卡）',
-        'plan.monthsTitle': '三、按月拆到明年 10 月',
+        'plan.monthsTitle': '三、按月拆到 2027-10',
         'plan.current': '当前',
         'plan.m.lectures': '讲义 {n} 天（{modules}）',
         'plan.m.noLecture': '无新讲义（整卷/复盘）',
@@ -96,7 +119,7 @@ window.__ModuleLoader__.load({
         'plan.m.articles': '素材 {n} 篇',
         'plan.m.writes': '默写 {n} 篇',
         'plan.m.done': '已完成 {done}/{n} 天',
-        'plan.monthsNote': '月份里的「讲义 n 天」是从 300 天教案日历直接数出来的（含复盘日）；真题按年份从新到旧排，每年两套（行测 + 申论），最后两个月不再进新卷，只二刷错题。素材按每天 1 篇计，默写按每周 1 篇计。阶段四里还有最后几讲要收尾，所以 2027-08 仍有讲义天数；2027-09、10 两个月才是纯二刷。',
+        'plan.monthsNote': '月份里的真题按 10 年 × 行测/申论排在前 10 个月，每月 2 套；素材按每天 1 篇计。最后一个月不再进新卷，只二刷错题。',
         'plan.noStudy': '这一页需要宿主 0.39 的数据（`/focus-loop/state` 里的 `study`）；现在拿到的状态里没有这个字段，说明 DSH 还是旧进程（页头是页面版本，宿主没重启）。重启 DSH 后这里会显示总任务、按月、按日三块。',
         'plan.phase.p1.name': '阶段一 · 打底',
         'plan.phase.p2.name': '阶段二 · 强化',
@@ -137,13 +160,15 @@ window.__ModuleLoader__.load({
         'mock.last': '上次模考',
         'mock.showReport': '看报告',
         tabCalendar: '日历',
-        'cal.hint': '从 2026-11-11 起 300 天：除每 7 天一个复盘日外，每天一个单元（每单元 1 组题）。点格子看当天安排。',
+        'cal.hint': '每天一篇素材；带「真」的格子做一套真题（行测/申论）；点格子看当天安排。',
         'cal.legendFull': '全部完成',
         'cal.legendPart': '部分完成',
         'cal.legendMiss': '已错过',
         'cal.today': '今天',
         'cal.recap': '复盘日 · 清逾期与错题',
         'cal.mock': '套题日 · 整卷限时',
+        'cal.paper': '真题日',
+        'cal.article': '素材日',
         'cal.unit': '第 {i}/{n} 讲',
         'lec.goal': '今天的目标',
         'lec.keys': '关键点（复述时要覆盖）',
@@ -241,12 +266,47 @@ window.__ModuleLoader__.load({
         'errors.answer': '答案 / 正确思路',
         'errors.save': '入库',
         'errors.list': '最近的错题',
+        'errors.tabWrong': '错题记录（{n}）',
+        'errors.tabAll': '全部题库（{n}）',
+        'errors.recorded': '已记入',
+        'errors.wrongEmpty': '还没有做错的题；做错的题，以及你手动「录一道错题」的，会出现在这里。',
         'errors.empty': '还没有错题。',
         'errors.counts': '限时 {timed} 次 · 错 {wrong} 次',
         'errors.reviewNow': '现在复盘（不计时）',
         'errors.reviewRight': '这道我会了',
         'errors.reviewWrong': '还是不会',
         'errors.needSkill': '必须选一个微技能，不能笼统写"粗心"。',
+        'errors.options': '选项（每行一个，A. 内容；没有就留空）',
+        'errors.key': '正确答案（字母，如 A；申论/素材题可留空）',
+        'errors.material': '关联素材 / 真题（选了来源自动带出）',
+        'errors.noMaterial': '不关联材料',
+        'errors.sourceType': '来源类型（不关联材料时填）',
+        'errors.sourceYear': '年份（真题）',
+        'errors.sourceLabel': '来源（素材，如 本报评论员）',
+        'errors.sourceDate': '日期（素材，如 2026-11-16）',
+        'errors.sourceAuto': '来源按关联材料自动带出；要手改就先选「不关联材料」。',
+        'errors.source': '来源：{text}',
+        'errors.noSource': '未标注',
+        'errors.sourceArticle': '素材 · {label} · {date}',
+        'errors.sourcePaper': '真题 · {type} · {year} 年',
+        'errors.sourceUnknown': '来源未知',
+        'errors.dateUnknown': '日期未知',
+        'errors.yearUnknown': '年份未知',
+        'errors.answerKey': '正确答案：{key}',
+        'errors.answerText': '答案 / 思路：{text}',
+        'errors.noAnswer': '答案还没填，点「编辑」补上。',
+        'errors.userAnswer': '我的答案：{text}',
+        'errors.aiGrade': 'AI 批改：{score} / {total} 分',
+        'errors.lastWrong': '上次错选：{chosen} · {date} · {mode}',
+        'errors.lastWrongNoChoice': '上次做错：{date} · {mode}',
+        'errors.modeTimed': '限时',
+        'errors.modeUntimed': '不限时',
+        'errors.modeMock': '整卷',
+        'errors.edit': '编辑',
+        'errors.remove': '删除',
+        'errors.confirmRemove': '确认删除',
+        'errors.openArticle': '打开这篇文章',
+        'errors.saveEdit': '保存修改',
         'stats.week': '最近 7 天完成率',
         'stats.ontime': '首次即过（复习质量）',
         'stats.best': '最长连续天数',
@@ -363,6 +423,8 @@ window.__ModuleLoader__.load({
         'mat.examGradedShort': '已批改 {n}/100',
         'mat.examReady': '已出题',
         'mat.examNotReady': '未出题',
+        'mat.closeEditor': '关闭',
+        'exam.gradeOne': 'AI 批改这道',
         'exam.generate': '生成 5 题',
         'exam.regenerate': '重新生成 5 题',
         'exam.generating': 'AI 出题中…',
@@ -399,6 +461,10 @@ window.__ModuleLoader__.load({
         'exam.gradeOverall': '总评：{text}',
         'exam.gradeTotal': '总分 {score} / 100',
         'exam.gradeFailed': '批改失败：{why}',
+        'exam.logToErrors': '记到错题',
+        'exam.logged': '已记到错题',
+        'exam.logHint': '先点「AI 批改这道」，再记到错题',
+        'exam.logFailed': '没有匹配到申论微技能，无法记到错题。',
         'grade.style': '批改风格',
         'grade.styleStrict': '严格',
         'grade.styleStandard': '标准',
@@ -484,7 +550,6 @@ window.__ModuleLoader__.load({
         'mat.searchNone': '没有标题包含「{q}」的素材。',
         'mat.filterNone': '没有符合当前筛选的素材。',
         'mat.sort': '排序',
-        'mat.sortDefault': '默认',
         'mat.sortNew': '时间：新→旧',
         'mat.sortOld': '时间：旧→新',
         'mat.font': '字体',
@@ -619,30 +684,31 @@ window.__ModuleLoader__.load({
         'page.subtitle': 'Finish {n} items to check in; one item still counts.',
         tabToday: 'Today',
         tabPlan: 'Plan',
-        'plan.intro2': 'The total is finite: 10 years of real papers (20 papers, aptitude + essay), one commentary a day from three sources, and {days} days of lectures. First the arithmetic, then the month-by-month split to {end}, then the daily template.',
+        'plan.subPlan': 'Plan',
+        'plan.intro2': 'The plan is finite: 10 years of national papers (20 aptitude + essay sets) and one article a day, from {start} to {end} ({days} days). Total first, then by month, then by day.',
         'plan.method': '4. How to remember (method)',
         'plan.curve.title': '① Forgetting curve: re-reading after it fades is starting over',
         'plan.curve.data': 'Ebbinghaus, roughly: you keep 58% after 20 minutes, 44% after an hour, 33% after a day, 28% after two, 25% after six, 21% after a month. Wait a day and two thirds are gone.',
-        'plan.curve.why': 'So only two moves matter: pull it back before it fades (day 1 / 2 / 4 / 7 / 15), and pull it back by writing or retelling — not by re-reading, which only feels like knowing it. The review cards in this plugin run exactly on those five points, with every 7th day as a catch-up day.',
+        'plan.curve.why': 'So only two moves matter: pull it back before it fades (day 1 / 2 / 4 / 7 / 15), and pull it back by writing or retelling — not by re-reading, which only feels like knowing it. The review cards in this plugin run exactly on those five points.',
         'plan.recite.title': '② Four steps: read → recite → write from memory → fix (Wang Jiangtao style)',
         'plan.recite.how': 'The method Wang Jiangtao teaches at New Oriental for essays and vocabulary is output before input: read three times in the morning and mark the structure; close the book and write it out at night; next morning write first, then check and fix only the misses; roll back again on day 4 and day 7, always writing before reading.',
         'plan.recite.map': 'In the plugin: the article 「复述」 field is the write-from-memory step (keyword coverage shows what you missed); a due review card is a roll-back point (closed book → compare → write again); Feynman output is telling it to someone.',
         'plan.times.title': '③ When time is short: the review points hold, only the new volume shrinks',
-        'plan.times.rows': 'Long (this page, 356 days): 1 lecture + 1 article + the day\u2019s questions; reviews on day 1/2/4/7/15.\nAccelerated (90 days): 2 lectures + 2 articles a day; fold the 15-day point into the catch-up day.\nSprint (30 days): 3 lectures + 1 full paper + 1 written recall a day; keep only 1/2/4/7.\n10-day rescue: 1 paper + 1 commentary a day, recite it, write it out that night, roll back tomorrow and again on day 4.\nThe points never move: when time is short, learn less new material — do not postpone the review.',
+        'plan.times.rows': 'Long (this page): 1 article + the day\u2019s questions; reviews on day 1/2/4/7/15; papers on the paper days shown in the plan.\nAccelerated (90 days): 2 articles a day; fold the 15-day point into the catch-up day.\nSprint (30 days): 1 full paper + 1 article a day; keep only 1/2/4/7.\n10-day rescue: 1 paper + 1 article a day, recite it, write it out that night, roll back tomorrow and again on day 4.\nThe points never move: when time is short, learn less new material — do not postpone the review.',
         'plan.taskTitle': '1. The whole job, as arithmetic',
         'plan.t.days': 'days ({start} → {end})',
         'plan.t.lectures': 'lectures (one review card each)',
         'plan.t.papers': 'papers (10 years × aptitude/essay) · in the library',
-        'plan.t.articles': 'articles (one a day, three sources) · in the library',
+        'plan.t.articles': 'articles (one a day) · in the library',
         'plan.t.questions': 'questions ({exam} aptitude + {essay} essay)',
         'plan.t.writes': 'written recalls (one a week)',
         'plan.perDayTitle': '2. Down to one day',
-        'plan.perDayMath': 'The division: {exam} aptitude questions ÷ {days} days ≈ {per} a day; 1 article a day; {lectures} lectures a week; one written recall a week. When a day runs long, cut the new lecture — never the review or the recall.',
-        'plan.w.weekday': 'Mon–Fri: 1 lecture + {questions} questions + 1 article + due review cards (≈45–60 min)',
-        'plan.w.sat': 'Saturday: one full aptitude paper under 120 minutes, checked the same day, every miss attributed to a micro-skill',
-        'plan.w.sun': 'Sunday: catch-up day — clear overdue reviews, redo misses, write one recall; the plugin re-cuts next week from your wrong answers',
+        'plan.perDayMath': 'The division: {exam} aptitude questions ÷ {days} days ≈ {per} a day; 1 article a day; {papers} papers, two a month over the first ten months. When a day runs long, cut the new volume — never the review.',
+        'plan.w.weekday': 'Mon–Fri: {questions} questions + 1 article + due review cards (≈30–45 min)',
+        'plan.w.sat': 'Saturday: full paper / miss attribution (aptitude or essay on the paper days in the plan)',
+        'plan.w.sun': 'Sunday: catch-up day — clear overdue reviews and redo misses',
         'plan.todayTitle': 'Today ({date}), the four cards on the 今日 page',
-        'plan.monthsTitle': '3. Month by month to next October',
+        'plan.monthsTitle': '3. Month by month to October 2027',
         'plan.current': 'now',
         'plan.m.lectures': '{n} lecture days ({modules})',
         'plan.m.noLecture': 'no new lectures (papers / catch-up)',
@@ -651,7 +717,7 @@ window.__ModuleLoader__.load({
         'plan.m.articles': '{n} articles',
         'plan.m.writes': '{n} written recalls',
         'plan.m.done': '{done}/{n} days done',
-        'plan.monthsNote': 'The lecture days per month are counted straight off the 300-day calendar (catch-up days included). Papers go from the newest year to the oldest, two a year (aptitude + essay); the last two months take no new papers, only second passes. Articles are one a day, written recalls one a week. Phase 4 still has the last lectures to wrap up, so August keeps lecture days; September and October are pure second-pass months.',
+        'plan.monthsNote': 'Papers are the 10 years × aptitude/essay, two sets a month over the first ten months; articles are one a day. The last month takes no new papers, only second passes.',
         'plan.noStudy': 'This page needs host 0.39 data (the `study` field in `/focus-loop/state`). The state has no such field, which means DSH is still the old process (the header shows the page version, not the host). Restart DSH and this page will show the totals, the months, and the daily template.',
         'plan.phase.p1.name': 'Phase 1 · Foundations',
         'plan.phase.p2.name': 'Phase 2 · Strengthen',
@@ -692,13 +758,15 @@ window.__ModuleLoader__.load({
         'mock.last': 'Last paper',
         'mock.showReport': 'See report',
         tabCalendar: 'Calendar',
-        'cal.hint': '300 days from 2026-11-11: one unit per day (one block of questions), every 7th day is a recap day. Click a cell for that day.',
+        'cal.hint': 'One article a day; cells marked 真 are paper days (aptitude or essay). Click a cell for that day.',
         'cal.legendFull': 'all three done',
         'cal.legendPart': 'partly done',
         'cal.legendMiss': 'missed',
         'cal.today': 'today',
         'cal.recap': 'Recap day · clear overdue and errors',
         'cal.mock': 'Mock day · full paper under time',
+        'cal.paper': 'Paper day',
+        'cal.article': 'Article day',
         'cal.unit': 'unit {i}/{n}',
         'lec.goal': "Today's goal",
         'lec.keys': 'Key points (your recall must cover them)',
@@ -796,12 +864,47 @@ window.__ModuleLoader__.load({
         'errors.answer': 'Answer / correct reasoning',
         'errors.save': 'Save',
         'errors.list': 'Recent errors',
+        'errors.tabWrong': 'Wrong answers ({n})',
+        'errors.tabAll': 'All questions ({n})',
+        'errors.recorded': 'recorded',
+        'errors.wrongEmpty': 'No wrong answers yet. Questions you get wrong, and questions you log with 「录一道错题」, appear here.',
         'errors.empty': 'No errors logged yet.',
         'errors.counts': 'timed {timed} · wrong {wrong}',
         'errors.reviewNow': 'Review now (untimed)',
         'errors.reviewRight': 'I know it now',
         'errors.reviewWrong': 'Still unsure',
         'errors.needSkill': 'Pick one micro-skill; "careless" is not a category.',
+        'errors.options': 'Options (one per line, A. text; leave empty if none)',
+        'errors.key': 'Correct answer (letter, e.g. A; optional for essay/material questions)',
+        'errors.material': 'Link a source material / paper (source is filled from it)',
+        'errors.noMaterial': 'No linked material',
+        'errors.sourceType': 'Source type (used when no material is linked)',
+        'errors.sourceYear': 'Year (for papers)',
+        'errors.sourceLabel': 'Source (for articles, e.g. 本报评论员)',
+        'errors.sourceDate': 'Date (for articles, e.g. 2026-11-16)',
+        'errors.sourceAuto': 'The source comes from the linked material; choose "No linked material" to edit it by hand.',
+        'errors.source': 'Source: {text}',
+        'errors.noSource': 'not set',
+        'errors.sourceArticle': 'Article · {label} · {date}',
+        'errors.sourcePaper': 'Paper · {type} · {year}',
+        'errors.sourceUnknown': 'unknown source',
+        'errors.dateUnknown': 'unknown date',
+        'errors.yearUnknown': 'unknown year',
+        'errors.answerKey': 'Answer: {key}',
+        'errors.answerText': 'Answer / reasoning: {text}',
+        'errors.noAnswer': 'No answer yet — click Edit to add it.',
+        'errors.userAnswer': 'My answer: {text}',
+        'errors.aiGrade': 'AI grade: {score} / {total}',
+        'errors.lastWrong': 'Last wrong pick: {chosen} · {date} · {mode}',
+        'errors.lastWrongNoChoice': 'Last marked wrong: {date} · {mode}',
+        'errors.modeTimed': 'timed',
+        'errors.modeUntimed': 'untimed',
+        'errors.modeMock': 'mock',
+        'errors.edit': 'Edit',
+        'errors.remove': 'Delete',
+        'errors.confirmRemove': 'Confirm delete',
+        'errors.openArticle': 'Open the article',
+        'errors.saveEdit': 'Save changes',
         'stats.week': 'Completion, last 7 days',
         'stats.ontime': 'First-try pass rate',
         'stats.best': 'Longest streak',
@@ -918,6 +1021,8 @@ window.__ModuleLoader__.load({
         'mat.examGradedShort': 'Graded {n}/100',
         'mat.examReady': 'Questions ready',
         'mat.examNotReady': 'No questions yet',
+        'mat.closeEditor': 'Close',
+        'exam.gradeOne': 'Grade this one',
         'exam.generate': 'Generate 5 questions',
         'exam.regenerate': 'Regenerate 5 questions',
         'exam.generating': 'Generating…',
@@ -954,6 +1059,10 @@ window.__ModuleLoader__.load({
         'exam.gradeOverall': 'Overall: {text}',
         'exam.gradeTotal': 'Total {score} / 100',
         'exam.gradeFailed': 'Grading failed: {why}',
+        'exam.logToErrors': 'Log to wrong answers',
+        'exam.logged': 'Logged',
+        'exam.logHint': 'Grade this answer first, then log it',
+        'exam.logFailed': 'No matching 申论 micro-skill; cannot log this question.',
         'grade.style': 'Grading style',
         'grade.styleStrict': 'Strict',
         'grade.styleStandard': 'Standard',
@@ -1039,7 +1148,6 @@ window.__ModuleLoader__.load({
         'mat.searchNone': 'No material title contains “{q}”.',
         'mat.filterNone': 'No material matches the current filters.',
         'mat.sort': 'Sort',
-        'mat.sortDefault': 'Default',
         'mat.sortNew': 'Time: new→old',
         'mat.sortOld': 'Time: old→new',
         'mat.font': 'Font',
@@ -1354,13 +1462,24 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
   white-space: pre-wrap; word-break: break-word;
   font-size: 14.5px; line-height: 1.95; letter-spacing: 0.01em; text-align: justify;
 }
-.gk-split-right { flex: 1 1 auto; min-width: 260px; max-height: 62vh; overflow: auto; border-top: 0; }.gk-recall {
+.gk-split-right { flex: 1 1 auto; min-width: 260px; max-height: 62vh; overflow: auto; border-top: 0; }
+/* 文章打开后整页用满高度：左右两栏各自滚动，不再在下面留大片空白。 */
+.gk-article-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.gk-article-page > .gk-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0 !important; }
+.gk-article-page .gk-split { flex: 1 1 auto; min-height: 0; }
+.gk-article-page .gk-split-left,
+.gk-article-page .gk-split-right { max-height: none; min-height: 0; }
+.gk-body:has(.gk-article-page) { padding-bottom: 12px; }
+.gk-recall {
   margin-top: 12px; padding: 12px 14px; border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2); border-left: 3px solid var(--dsw-alias-brand-primary);
 }
 .gk-recall-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.5; }
 .gk-recall-hint { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
 .gk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+/* 计划页的标题统一加粗；卡片标题在 PlanView 里另外加粗。 */
+.gk-plan .gk-label { font-weight: 600; }
+.gk-plan .gk-item-stem { font-weight: 600; }
 .gk-stat { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; padding: 12px 14px; }
 .gk-stat-v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gk-stat-l { margin-top: 2px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
@@ -2161,16 +2280,46 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
     }
 
-    function QuestionForm({ modules, frameworks, onDone, t }) {
-      const [module, setModule] = React.useState(modules[0]?.module ?? '')
-      const [skill, setSkill] = React.useState(modules[0]?.skills[0] ?? '')
-      const [stem, setStem] = React.useState('')
-      const [answer, setAnswer] = React.useState('')
-      const [frameworkId, setFrameworkId] = React.useState('')
+    function QuestionForm({ modules, frameworks, materials, initial, onDone, onCancel, t }) {
+      const editing = initial !== undefined && initial !== null
+      const initialModule = initial?.module ?? modules[0]?.module ?? ''
+      const initialSkills = modules.find((entry) => entry.module === initialModule)?.skills ?? []
+      const [module, setModule] = React.useState(initialModule)
+      const [skill, setSkill] = React.useState(initial?.skill || initialSkills[0] || '')
+      const [stem, setStem] = React.useState(initial?.stem ?? '')
+      const [answer, setAnswer] = React.useState(initial?.answer ?? '')
+      const [key, setKey] = React.useState(initial?.key ?? '')
+      const [optionsText, setOptionsText] = React.useState(
+        (initial?.options ?? []).map((item) => `${item.letter ?? ''}. ${item.text ?? ''}`).join('\n'),
+      )
+      const [frameworkId, setFrameworkId] = React.useState(initial?.frameworkId ?? '')
+      const [materialId, setMaterialId] = React.useState(initial?.materialId ?? '')
+      const [sourceType, setSourceType] = React.useState(
+        initial?.source?.type || (initialModule === '申论' ? 'shenlun' : 'xingce'),
+      )
+      const [sourceYear, setSourceYear] = React.useState(initial?.source?.year ?? '')
+      const [sourceLabel, setSourceLabel] = React.useState(initial?.source?.label ?? '')
+      const [sourceDate, setSourceDate] = React.useState(initial?.source?.date ?? '')
       const [error, setError] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const skills = modules.find((entry) => entry.module === module)?.skills ?? []
       const linked = (frameworks ?? []).filter((item) => item.module === module)
+      const materialList = materials ?? []
+
+      const parseOptions = (text) => {
+        const out = []
+        for (const line of String(text ?? '').split('\n')) {
+          const trimmed = line.trim()
+          if (trimmed === '') continue
+          const hit = /^([A-Za-z])[.、．:：)]\s*(.*)$/.exec(trimmed)
+          if (hit !== null) {
+            if (hit[2].trim() !== '') out.push({ letter: hit[1].toUpperCase(), text: hit[2].trim() })
+            continue
+          }
+          out.push({ letter: String.fromCharCode(65 + out.length), text: trimmed })
+        }
+        return out
+      }
 
       const save = async () => {
         setError(null)
@@ -2185,15 +2334,29 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         setBusy(true)
         try {
           const payload = await call('POST', `${API}/action`, {
-            type: 'question.add',
+            type: editing ? 'question.update' : 'question.add',
+            ...(editing ? { questionId: initial.id } : {}),
             module,
             skill,
             stem,
             answer,
+            key,
+            options: parseOptions(optionsText),
+            no: initial?.no ?? 0,
             frameworkId: frameworkId === '' ? null : frameworkId,
+            materialId: materialId === '' ? null : materialId,
+            // 选了材料时来源由宿主按材料带出；没选才用下面四个手填字段。
+            sourceType: materialId === '' ? sourceType : '',
+            sourceYear: materialId === '' ? sourceYear : '',
+            sourceLabel: materialId === '' ? sourceLabel : '',
+            sourceDate: materialId === '' ? sourceDate : '',
           })
-          setStem('')
-          setAnswer('')
+          if (!editing) {
+            setStem('')
+            setAnswer('')
+            setKey('')
+            setOptionsText('')
+          }
           onDone(payload.state)
         } catch (caught) {
           setError(caught.code === 'network' ? t('error.network') : t('errorSave'))
@@ -2202,10 +2365,19 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }
 
+      const materialLabel = (material) => {
+        const kind =
+          material.kind === 'article' ? t('mat.articles') : material.kind === 'essay' ? t('mat.essays') : t('mat.exams')
+        const name = material.title || material.name
+        return `${kind} · ${name}${material.origin ? ` · ${material.origin}` : ''}${material.date ? ` · ${material.date}` : ''}`
+      }
+
       return h(
         'div',
         null,
-        h('label', { className: 'gk-field' },
+        h(
+          'label',
+          { className: 'gk-field' },
           h('span', { className: 'gk-label' }, t('errors.module')),
           h(
             'select',
@@ -2223,7 +2395,9 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             modules.map((entry) => h('option', { key: entry.module, value: entry.module }, entry.module)),
           ),
         ),
-        h('label', { className: 'gk-field' },
+        h(
+          'label',
+          { className: 'gk-field' },
           h('span', { className: 'gk-label' }, t('errors.skill')),
           h(
             'select',
@@ -2236,7 +2410,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           : h(
               'label',
               { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
-                
               h('span', { className: 'gk-label' }, t('link.framework')),
               h(
                 'select',
@@ -2253,24 +2426,117 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           label: t('errors.stem'),
           placeholder: '题干或题号，例如024 副省118 ',
         }),
-        h('label', { className: 'gk-field' },
-          h('span', { className: 'gk-label' }, t('errors.answer')),
-          h('input', { className: 'gk-input', value: answer, onChange: (event) => setAnswer(event.target.value) }),
+        h(FocusArea, {
+          value: optionsText,
+          onChange: setOptionsText,
+          label: t('errors.options'),
+          placeholder: 'A. …\nB. …\nC. …\nD. …（没有选项就留空）',
+        }),
+        h(
+          'label',
+          { className: 'gk-field', style: { display: 'inline-block', width: '48%', marginRight: '4%' } },
+          h('span', { className: 'gk-label' }, t('errors.key')),
+          h('input', { className: 'gk-input', value: key, onChange: (event) => setKey(event.target.value) }),
         ),
+        h(FocusArea, {
+          value: answer,
+          onChange: setAnswer,
+          label: t('errors.answer'),
+          placeholder: '答案 / 正确思路',
+        }),
+        h(
+          'label',
+          { className: 'gk-field' },
+          h('span', { className: 'gk-label' }, t('errors.material')),
+          h(
+            'select',
+            {
+              className: 'gk-select',
+              value: materialId,
+              onChange: (event) => setMaterialId(event.target.value),
+            },
+            h('option', { value: '' }, t('errors.noMaterial')),
+            materialList.map((material) =>
+              h('option', { key: material.id, value: material.id }, materialLabel(material)),
+            ),
+          ),
+        ),
+        materialId === ''
+          ? h(
+              'div',
+              null,
+              h(
+                'label',
+                { className: 'gk-field', style: { display: 'inline-block', width: '48%', marginRight: '4%' } },
+                h('span', { className: 'gk-label' }, t('errors.sourceType')),
+                h(
+                  'select',
+                  {
+                    className: 'gk-select',
+                    value: sourceType,
+                    onChange: (event) => setSourceType(event.target.value),
+                  },
+                  h('option', { value: 'xingce' }, t('mat.xingce')),
+                  h('option', { value: 'shenlun' }, t('mat.shenlun')),
+                  h('option', { value: 'article' }, t('mat.articles')),
+                ),
+              ),
+              sourceType === 'article'
+                ? h(
+                    'label',
+                    { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
+                    h('span', { className: 'gk-label' }, t('errors.sourceLabel')),
+                    h('input', {
+                      className: 'gk-input',
+                      value: sourceLabel,
+                      onChange: (event) => setSourceLabel(event.target.value),
+                    }),
+                  )
+                : h(
+                    'label',
+                    { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
+                    h('span', { className: 'gk-label' }, t('errors.sourceYear')),
+                    h('input', {
+                      className: 'gk-input',
+                      value: sourceYear,
+                      onChange: (event) => setSourceYear(event.target.value),
+                    }),
+                  ),
+              sourceType === 'article'
+                ? h(
+                    'label',
+                    { className: 'gk-field', style: { display: 'inline-block', width: '48%' } },
+                    h('span', { className: 'gk-label' }, t('errors.sourceDate')),
+                    h('input', {
+                      className: 'gk-input',
+                      value: sourceDate,
+                      onChange: (event) => setSourceDate(event.target.value),
+                    }),
+                  )
+                : null,
+            )
+          : h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('errors.sourceAuto')),
         error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
-        h('div', { className: 'gk-actions' },
+        h(
+          'div',
+          { className: 'gk-actions' },
           h(
             'button',
             { type: 'button', className: 'gk-btn gk-btn--solid', disabled: busy, onClick: save },
-            t('errors.save'),
+            editing ? t('errors.saveEdit') : t('errors.save'),
           ),
+          onCancel === undefined
+            ? null
+            : h('button', { type: 'button', className: 'gk-btn', onClick: onCancel }, t('cancel')),
         ),
       )
     }
-
-    function ErrorsView({ state, onDone, t }) {
+    function ErrorsView({ state, onDone, t, onOpenMaterial }) {
       const [error, setError] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
+      const [editingId, setEditingId] = React.useState(null)
+      const [confirmId, setConfirmId] = React.useState(null)
+      const [mode, setMode] = React.useState('wrong')
       const pendingRef = React.useRef(false)
 
       const tagQuestion = async (question, lecture) => {
@@ -2317,77 +2583,373 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }
 
+      const removeQuestion = async (question) => {
+        if (pendingRef.current) return
+        pendingRef.current = true
+        setBusy(true)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'question.remove',
+            questionId: question.id,
+          })
+          if (editingId === question.id) setEditingId(null)
+          setConfirmId(null)
+          onDone(payload.state)
+        } catch (caught) {
+          setError(caught.code === 'network' ? t('error.network') : t('errorSave'))
+        } finally {
+          pendingRef.current = false
+          setBusy(false)
+        }
+      }
+
+      const sourceText = (question) => {
+        const source = question.source ?? {}
+        if (source.type === 'article') {
+          return t('errors.sourceArticle', {
+            label: source.label || t('errors.sourceUnknown'),
+            date: source.date || t('errors.dateUnknown'),
+          })
+        }
+        if (source.type === 'xingce' || source.type === 'shenlun') {
+          return t('errors.sourcePaper', {
+            type: source.type === 'shenlun' ? t('mat.shenlun') : t('mat.xingce'),
+            year: source.year || t('errors.yearUnknown'),
+          })
+        }
+        return t('errors.noSource')
+      }
+
+      const modeText = (mode) =>
+        mode === 'timed'
+          ? t('errors.modeTimed')
+          : mode === 'untimed'
+            ? t('errors.modeUntimed')
+            : t('errors.modeMock')
+
+      const wrongOnes = state.questions.filter(
+        (question) => question.wrong > 0 || question.lastWrong !== null || question.logged === true || !question.materialId,
+      )
+      const visible = mode === 'wrong' ? wrongOnes : state.questions
+
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column' } },
         error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
-        h('section', { className: 'gk-card', style: { order: 3, marginTop: 16 } },
-          h('div', { className: 'gk-row' }, h('h2', { className: 'gk-h' }, t('errors.title'))),
-          h('div', { className: 'gk-panel' },
-            h(QuestionForm, { modules: state.modules, frameworks: state.frameworks, onDone, t }),
+        h(
+          'div',
+          { className: 'gk-tags', style: { marginBottom: 8, order: 1 } },
+          [
+            ['wrong', t('errors.tabWrong', { n: wrongOnes.length })],
+            ['all', t('errors.tabAll', { n: state.questions.length })],
+          ].map(([id, label]) =>
+            h(
+              'button',
+              {
+                key: id,
+                type: 'button',
+                className: 'gk-tag',
+                'data-hit': mode === id,
+                onClick: () => setMode(id),
+                style: {
+                  border: 0,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  fontSize: 12,
+                  padding: '3px 10px',
+                  background: mode === id ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
+                  color: mode === id ? '#fff' : 'var(--dsw-alias-label-secondary)',
+                },
+              },
+              label,
+            ),
           ),
         ),
-        h('p', { className: 'gk-label', style: { marginTop: 0, order: 1 } }, t('errors.list')),
-        state.questions.length === 0
-          ? h('p', { className: 'gk-hint', style: { order: 2 } }, t('errors.empty'))
-          : h('div', { className: 'gk-list', style: { order: 2 } },
-              state.questions.map((question) =>
-                h(
+        visible.length === 0
+          ? h(
+              'p',
+              { className: 'gk-hint', style: { order: 2 } },
+              mode === 'wrong' ? t('errors.wrongEmpty') : t('errors.empty'),
+            )
+          : h(
+              'div',
+              { className: 'gk-list', style: { order: 2 } },
+              visible.map((question) => {
+                const source = question.source ?? {}
+                const lastWrong = question.lastWrong ?? null
+                const key = question.key ?? ''
+                const options = question.options ?? []
+                const editing = editingId === question.id
+                const aiHas =
+                  question.aiScore > 0 ||
+                  question.aiTotal > 0 ||
+                  question.aiComment !== '' ||
+                  question.aiFix !== '' ||
+                  (question.aiHits ?? []).length > 0 ||
+                  (question.aiMisses ?? []).length > 0
+                return h(
                   'div',
-                  { key: question.id, className: 'gk-item' },
+                  { key: question.id, className: 'gk-item', style: { display: 'block' } },
                   h(
                     'div',
-                    { className: 'gk-item-main' },
-                    h('p', { className: 'gk-item-stem' }, question.stem === '' ? '（无题干）' : question.stem),
-                    h('p', { className: 'gk-item-meta' },
-                      `${question.module} / ${question.skill || t('skill.unknown')} · ` + t('errors.counts', { timed: question.timed, wrong: question.wrong })),
+                    { style: { display: 'flex', alignItems: 'flex-start', gap: 10 } },
                     h(
-                      'select',
-                      {
-                        className: 'gk-select',
-                        style: { marginTop: 6, maxWidth: 280, fontSize: 12, height: 28 },
-                        value: question.lecture ?? '',
-                        disabled: busy,
-                        onChange: (event) => tagQuestion(question, event.target.value),
-                      },
-                      h('option', { value: '' }, t('q.untagged')),
-                      (state.lectures ?? [])
-                        .filter((lecture) => lecture.module === question.module)
-                        .map((lecture) =>
-                          h('option', { key: lecture.key, value: lecture.key }, `第 ${lecture.no} 讲 ${lecture.title}`),
-                        ),
+                      'div',
+                      { className: 'gk-item-main' },
+                      h(
+                        'p',
+                        { className: 'gk-item-stem', style: { display: 'block', WebkitLineClamp: 'unset', overflow: 'visible' } },
+                        question.stem === '' ? '（无题干）' : question.stem,
+                      ),
+                      h(
+                        'p',
+                        { className: 'gk-item-meta' },
+                        `${question.no ? `第 ${question.no} 题 · ` : ''}${question.module} / ${question.skill || t('skill.unknown')} · ` +
+                          t('errors.counts', { timed: question.timed, wrong: question.wrong }) +
+                          (question.logged === true ? ` · ${t('errors.recorded')}` : ''),
+                      ),
+                      h(
+                        'p',
+                        { className: 'gk-item-meta' },
+                        t('errors.source', { text: sourceText(question) }) +
+                          (source.materialTitle ? ` · ${source.materialTitle}` : ''),
+                      ),
+                      options.length === 0
+                        ? null
+                        : h(
+                            'div',
+                            { className: 'gk-points', style: { marginTop: 4 } },
+                            options.map((option) =>
+                              h(
+                                'p',
+                                {
+                                  key: option.letter,
+                                  className: 'gk-kv',
+                                  style: {
+                                    margin: '1px 0',
+                                    fontWeight: key === option.letter ? 600 : 400,
+                                    color: key === option.letter ? 'var(--dsw-alias-brand-primary)' : undefined,
+                                  },
+                                },
+                                `${option.letter}. ${option.text}${key === option.letter ? ' ✓' : ''}${lastWrong?.chosen === option.letter ? ' ✗' : ''}`,
+                              ),
+                            ),
+                          ),
+                      key === ''
+                        ? null
+                        : h('p', { className: 'gk-kv' }, t('errors.answerKey', { key })),
+                      question.answer === ''
+                        ? null
+                        : h(
+                            'p',
+                            { className: 'gk-kv', style: { whiteSpace: 'pre-wrap' } },
+                            t('errors.answerText', { text: question.answer }),
+                          ),
+                      question.userAnswer === ''
+                        ? null
+                        : h(
+                            'p',
+                            { className: 'gk-kv', style: { whiteSpace: 'pre-wrap' } },
+                            t('errors.userAnswer', { text: question.userAnswer }),
+                          ),
+                      aiHas
+                        ? h(
+                            'div',
+                            { className: 'gk-note', style: { marginTop: 4 } },
+                            question.aiScore > 0 || question.aiTotal > 0
+                              ? h(
+                                  'p',
+                                  { className: 'gk-label' },
+                                  t('errors.aiGrade', { score: question.aiScore, total: question.aiTotal }),
+                                )
+                              : null,
+                            (question.aiHits ?? []).length === 0
+                              ? null
+                              : h(
+                                  'p',
+                                  { className: 'gk-kv' },
+                                  `${t('exam.gradeHits')}：${question.aiHits.join('；')}`,
+                                ),
+                            (question.aiMisses ?? []).length === 0
+                              ? null
+                              : h(
+                                  'p',
+                                  {
+                                    className: 'gk-kv',
+                                    style: { color: 'var(--dsw-alias-state-error-primary)' },
+                                  },
+                                  `${t('exam.gradeMisses')}：${question.aiMisses.join('；')}`,
+                                ),
+                            question.aiComment === ''
+                              ? null
+                              : h('p', { className: 'gk-kv' }, question.aiComment),
+                            question.aiFix === ''
+                              ? null
+                              : h(
+                                  'p',
+                                  { className: 'gk-kv', style: { fontWeight: 600 } },
+                                  t('exam.gradeFix', { text: question.aiFix }),
+                                ),
+                          )
+                        : null,
+                      key === '' && question.answer === '' && !aiHas
+                        ? h(
+                            'p',
+                            { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                            t('errors.noAnswer'),
+                          )
+                        : null,
+                      lastWrong === null
+                        ? null
+                        : h(
+                            'p',
+                            { className: 'gk-kv' },
+                            lastWrong.chosen === ''
+                              ? t('errors.lastWrongNoChoice', {
+                                  date: lastWrong.date || '',
+                                  mode: modeText(lastWrong.mode),
+                                })
+                              : t('errors.lastWrong', {
+                                  chosen: lastWrong.chosen,
+                                  date: lastWrong.date || '',
+                                  mode: modeText(lastWrong.mode),
+                                }),
+                          ),
+                      source.type === 'article' && source.materialId && typeof onOpenMaterial === 'function'
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'gk-btn',
+                              style: { marginTop: 6 },
+                              onClick: () => onOpenMaterial(source.materialId),
+                            },
+                            t('errors.openArticle'),
+                          )
+                        : null,
+                      h(
+                        'select',
+                        {
+                          className: 'gk-select',
+                          style: { marginTop: 6, maxWidth: 280, fontSize: 12, height: 28 },
+                          value: question.lecture ?? '',
+                          disabled: busy,
+                          onChange: (event) => tagQuestion(question, event.target.value),
+                        },
+                        h('option', { value: '' }, t('q.untagged')),
+                        (state.lectures ?? [])
+                          .filter((lecture) => lecture.module === question.module)
+                          .map((lecture) =>
+                            h('option', { key: lecture.key, value: lecture.key }, `第 ${lecture.no} 讲 ${lecture.title}`),
+                          ),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'gk-btn gk-btn--ghost',
+                          disabled: busy,
+                          onClick: () => reviewQuestion(question, true),
+                        },
+                        t('errors.reviewRight'),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'gk-btn gk-btn--ghost',
+                          disabled: busy,
+                          onClick: () => reviewQuestion(question, false),
+                        },
+                        t('errors.reviewWrong'),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'gk-btn',
+                          disabled: busy,
+                          onClick: () => setEditingId(editing ? null : question.id),
+                        },
+                        editing ? t('collapse') : t('errors.edit'),
+                      ),
+                      confirmId === question.id
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', gap: 4 } },
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'gk-btn',
+                                style: { color: 'var(--dsw-alias-state-error-primary)' },
+                                disabled: busy,
+                                onClick: () => removeQuestion(question),
+                              },
+                              t('errors.confirmRemove'),
+                            ),
+                            h(
+                              'button',
+                              { type: 'button', className: 'gk-btn', onClick: () => setConfirmId(null) },
+                              t('cancel'),
+                            ),
+                          )
+                        : h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'gk-btn',
+                              disabled: busy,
+                              onClick: () => setConfirmId(question.id),
+                            },
+                            t('errors.remove'),
+                          ),
                     ),
                   ),
-                  h(
-                    'div',
-                    { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'gk-btn gk-btn--ghost',
-                        disabled: busy,
-                        onClick: () => reviewQuestion(question, true),
-                      },
-                      t('errors.reviewRight'),
-                    ),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'gk-btn gk-btn--ghost',
-                        disabled: busy,
-                        onClick: () => reviewQuestion(question, false),
-                      },
-                      t('errors.reviewWrong'),
-                    ),
-                  ),
-                ),
-              ),
+                  editing
+                    ? h(
+                        'div',
+                        { className: 'gk-panel', style: { marginTop: 8 } },
+                        h(QuestionForm, {
+                          modules: state.modules,
+                          frameworks: state.frameworks,
+                          materials: state.materials,
+                          initial: question,
+                          onDone: (next) => {
+                            setEditingId(null)
+                            onDone(next)
+                          },
+                          onCancel: () => setEditingId(null),
+                          t,
+                        }),
+                      )
+                    : null,
+                )
+              }),
             ),
+        h(
+          'section',
+          { className: 'gk-card', style: { order: 3, marginTop: 16 } },
+          h('div', { className: 'gk-row' }, h('h2', { className: 'gk-h' }, t('errors.title'))),
+          h(
+            'div',
+            { className: 'gk-panel' },
+            h(QuestionForm, {
+              modules: state.modules,
+              frameworks: state.frameworks,
+              materials: state.materials,
+              onDone,
+              t,
+            }),
+          ),
+        ),
       )
     }
-
     /** Per-field badge: ● filled / ○ empty, then who writes it. */
     function FieldBadge({ value, tag }) {
       const filled = String(value ?? '').trim() !== ''
@@ -2779,6 +3341,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const [open, setOpen] = React.useState(initialOpen !== false)
       const [leftWidth, setLeftWidth] = React.useState(46)
       const [grading, setGrading] = React.useState(false)
+      const [gradingKind, setGradingKind] = React.useState('')
+      const [loggedKinds, setLoggedKinds] = React.useState({})
       const [examGenerating, setExamGenerating] = React.useState(false)
       const [readingReviewing, setReadingReviewing] = React.useState(false)
       const [showSettings, setShowSettings] = React.useState(false)
@@ -2846,6 +3410,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           // counts. Keep the whole check so the note can name what is missing.
           setSaved(payload.check)
           onDone(payload.state)
+          return true
         } catch (caught) {
           const code = caught.code || ''
           setError(
@@ -2861,9 +3426,16 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                       ? t('mat.keywords')
                       : t('errorSave'),
           )
+          return false
         } finally {
           setBusy(false)
         }
+      }
+
+      /** 「关闭」= 先保存，成功再关；保存失败就留在页面上。 */
+      const saveAndClose = async () => {
+        const ok = await save()
+        if (ok === true) onClose()
       }
 
       const refresh = async () => {
@@ -2928,6 +3500,19 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }
 
+      const gradeError = (caught) => {
+        const code = caught.code ?? ''
+        setError(
+          code === 'exam-required'
+            ? t('exam.required')
+            : code === 'answers-required'
+              ? t('exam.answersRequired')
+              : code === 'model-not-configured'
+                ? t('exam.modelMissing')
+                : t('exam.gradeFailed', { why: code || 'http' }),
+        )
+      }
+
       const gradeExam = async () => {
         setGrading(true)
         setError(null)
@@ -2939,18 +3524,74 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           })
           onDone(payload.state)
         } catch (caught) {
-          const code = caught.code ?? ''
-          setError(
-            code === 'exam-required'
-              ? t('exam.required')
-              : code === 'answers-required'
-                ? t('exam.answersRequired')
-                : code === 'model-not-configured'
-                  ? t('exam.modelMissing')
-                  : t('exam.gradeFailed', { why: code || 'http' }),
-          )
+          gradeError(caught)
         } finally {
           setGrading(false)
+        }
+      }
+
+      const gradeOne = async (kind) => {
+        setGradingKind(kind)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'exam.grade',
+            materialId: material.id,
+            answers: form.examAnswers,
+            kind,
+          })
+          onDone(payload.state)
+        } catch (caught) {
+          gradeError(caught)
+        } finally {
+          setGradingKind('')
+        }
+      }
+
+      /** 把这篇文章的这道题（含我的作答和 AI 批改）记进错题，来源就是这篇文章。 */
+      const logExamToErrors = async (spec, question) => {
+        if (question === undefined) return
+        const moduleEntry = (modules ?? []).find((entry) => entry.module === '申论')
+        const skills = moduleEntry?.skills ?? []
+        const wanted = {
+          summary: '要点遗漏',
+          view: '结构松散',
+          comment: '语言口语化',
+          advice: '对策不落地',
+          essay: '结构松散',
+        }[spec.kind] ?? ''
+        const skill = skills.includes(wanted) ? wanted : (skills[0] ?? '')
+        if (skill === '') {
+          setError(t('exam.logFailed'))
+          return
+        }
+        const graded = material.examGrade?.items?.[spec.kind]
+        const requirementsText = (question.requirements ?? []).join('\n')
+        const fullStem = `【${t(spec.label)}】\n${question.stem}${requirementsText === '' ? '' : `\n${requirementsText}`}`
+        setLoggedKinds((current) => ({ ...current, [spec.kind]: 'saving' }))
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'question.add',
+            module: '申论',
+            skill,
+            stem: fullStem,
+            materialId: material.id,
+            answer: '',
+            userAnswer:
+              material.examGrade?.answers?.[spec.kind] ?? form.examAnswers[spec.kind] ?? '',
+            aiScore: graded?.score ?? 0,
+            aiTotal: spec.score,
+            aiComment: graded?.comment ?? '',
+            aiFix: graded?.fix ?? '',
+            aiHits: graded?.hits ?? [],
+            aiMisses: graded?.misses ?? [],
+          })
+          setLoggedKinds((current) => ({ ...current, [spec.kind]: 'done' }))
+          onDone(payload.state)
+        } catch (caught) {
+          setLoggedKinds((current) => ({ ...current, [spec.kind]: '' }))
+          setError(caught.code === 'network' ? t('error.network') : t('errorSave'))
         }
       }
 
@@ -2996,7 +3637,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           h('button', { type: 'button', className: 'gk-btn gk-btn--solid', disabled: busy, onClick: save }, t('mat.saveOutline')),
           h(
             'button',
-            { type: 'button', className: 'gk-btn', disabled: busy || grading, onClick: gradeExam },
+            { type: 'button', className: 'gk-btn', disabled: busy || grading || gradingKind !== '', onClick: gradeExam },
             grading ? t('exam.grading') : t('exam.grade'),
           ),
           // 拆解小类和批改设置合成一个「设置」：都是"这一页怎么记"的配置。
@@ -3011,7 +3652,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             t('cfg.open'),
           ),
           // 收起钉在行尾：按钮多的时候它会换行，掉到第二行容易找不着。
-          h('button', { type: 'button', className: 'gk-btn gk-btn--ghost', style: { marginLeft: 'auto' }, onClick: onClose }, t('collapse')),
+          h('button', { type: 'button', className: 'gk-btn gk-btn--ghost', style: { marginLeft: 'auto' }, disabled: busy, onClick: saveAndClose }, t('mat.closeEditor')),
         ),
         // 拆解已改成真题五类；「设置」现在只剩批改/模型配置。
         showSettings
@@ -3058,7 +3699,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                     className: 'gk-article',
                     style: { fontFamily: FONT_STACKS[font] ?? FONT_STACKS.serif },
                   },
-                  text === '' ? t('mat.loading') : text,
+                  text === '' ? t('mat.loading') : articleLinesOf(text),
                 )
               : h('p', { className: 'gk-kv', style: { margin: '6px 0 0' } }, t('mat.textHidden')),
             open && truncated ? h('p', { className: 'gk-kv' }, t('mat.truncated')) : null,
@@ -3205,6 +3846,46 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                     examAnswers: { ...current.examAnswers, [spec.kind]: event.target.value },
                   })),
               }),
+              question === undefined
+                ? null
+                : h(
+                    'div',
+                    { className: 'gk-actions', style: { marginTop: 6 } },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gk-btn',
+                        disabled:
+                          busy ||
+                          grading ||
+                          gradingKind !== '' ||
+                          String(form.examAnswers[spec.kind] ?? '').trim() === '',
+                        onClick: () => gradeOne(spec.kind),
+                      },
+                      gradingKind === spec.kind ? t('exam.grading') : t('exam.gradeOne'),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gk-btn',
+                        title: t('exam.logHint'),
+                        disabled:
+                          busy ||
+                          graded === undefined ||
+                          loggedKinds[spec.kind] === 'saving' ||
+                          loggedKinds[spec.kind] === 'done' ||
+                          String(form.examAnswers[spec.kind] ?? '').trim() === '',
+                        onClick: () => logExamToErrors(spec, question),
+                      },
+                      loggedKinds[spec.kind] === 'done'
+                        ? t('exam.logged')
+                        : loggedKinds[spec.kind] === 'saving'
+                          ? t('saving')
+                          : t('exam.logToErrors'),
+                    ),
+                  ),
             )
           }),
           material.examGrade === null || material.examGrade === undefined
@@ -3233,7 +3914,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
     }
 
-    function PullTools({ sources, onDone, t, topicsButton, uploadButton, showImport = true }) {
+    function PullTools({ sources, onDone, t, topicsButton, uploadButton, showImport = true, showSources = true }) {
       const [busy, setBusy] = React.useState('')
       const [message, setMessage] = React.useState(null)
       const [exams, setExams] = React.useState(null)
@@ -3374,7 +4055,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       return h(
         'div',
         { style: { marginBottom: 12 } },
-        adding
+        showSources && adding
           ? h(
               'div',
               { className: 'gk-panel', style: { borderTop: 0, paddingTop: 0 } },
@@ -3434,50 +4115,56 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                 { type: 'button', className: 'gk-btn', disabled: busy !== '', onClick: () => loadExams('answers') },
                 t('mat.answerBook'),
               ),
-          (sources ?? []).map((source) =>
-            h(
-              'button',
-              {
-                key: source.id,
-                type: 'button',
-                className: 'gk-btn',
-                disabled: busy !== '',
-                title: `${source.url || source.label} · ${t('src.limitShort', { n: source.limit ?? 8 })}`,
-                onClick: () => pull(source),
-              },
-              busy === source.id ? t('mat.pulling') : source.label,
-            ),
-          ),
-          h(
-            'button',
-            { type: 'button', className: 'gk-btn', onClick: () => setAdding((value) => !value) },
-            adding ? '−' : '＋',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'gk-btn gk-btn--solid',
-              onClick: () => {
-                setManaging((value) => !value)
-                setDrafts(
-                  Object.fromEntries(
-                    (sources ?? []).map((item) => [
-                      item.id,
-                      { label: item.label, url: item.url ?? '', limit: String(item.limit ?? 8) },
-                    ]),
-                  ),
-                )
-              },
-            },
-            managing ? t('collapse') : t('src.manage'),
-          ),
+          showSources
+            ? (sources ?? []).map((source) =>
+                h(
+                  'button',
+                  {
+                    key: source.id,
+                    type: 'button',
+                    className: 'gk-btn',
+                    disabled: busy !== '',
+                    title: `${source.url || source.label} · ${t('src.limitShort', { n: source.limit ?? 8 })}`,
+                    onClick: () => pull(source),
+                  },
+                  busy === source.id ? t('mat.pulling') : source.label,
+                ),
+              )
+            : null,
+          showSources
+            ? h(
+                'button',
+                { type: 'button', className: 'gk-btn', onClick: () => setAdding((value) => !value) },
+                adding ? '−' : '＋',
+              )
+            : null,
+          showSources
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gk-btn gk-btn--solid',
+                  onClick: () => {
+                    setManaging((value) => !value)
+                    setDrafts(
+                      Object.fromEntries(
+                        (sources ?? []).map((item) => [
+                          item.id,
+                          { label: item.label, url: item.url ?? '', limit: String(item.limit ?? 8) },
+                        ]),
+                      ),
+                    )
+                  },
+                },
+                managing ? t('collapse') : t('src.manage'),
+              )
+            : null,
           // 「管理主题」 sits in the same row as 「管理来源」: both are settings.
           // 设置类按钮都挤在这一行：管理来源 → 上传文件（+ 导入，已在上面）→ 管理主题
           topicsButton === undefined ? null : topicsButton,
           uploadButton === undefined ? null : uploadButton,
         ),
-        managing
+        showSources && managing
           ? h(
               'div',
               { className: 'gk-list', style: { marginBottom: 10 } },
@@ -3799,7 +4486,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       // '' means "every source"; otherwise the material's origin label.
       const [sourceFilter, setSourceFilter] = React.useState('')
       // 'default' keeps the host order (newest import first).
-      const [sort, setSort] = React.useState('default')
+      const [sort, setSort] = React.useState('new')
       const [note, setNote] = React.useState(null)
       const [confirming, setConfirming] = React.useState(null)
       const [picked, setPicked] = React.useState([])
@@ -4127,6 +4814,50 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         }
       }
 
+      // 打开文章后整页只显示文章本身：来源工具栏、筛选和列表都不再出现。
+      if (editing && selected !== undefined && owns(selected)) {
+        if (selected.kind === 'essay') {
+          return h(
+            'div',
+            null,
+            error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
+            h(EssayEditor, {
+              material: selected,
+              grade: state.grade,
+              fields: state.fields,
+              onDone,
+              onClose: closeEditor,
+              t,
+            }),
+          )
+        }
+        if (!examsPage) {
+          return h(
+            'div',
+            { className: 'gk-article-page' },
+            error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
+            detail === null
+              ? h('p', { className: 'gk-loading' }, t('mat.loading'))
+              : h(ArticleEditor, {
+                  key: selected.id,
+                  material: selected,
+                  text: detail.text,
+                  truncated: detail.truncated,
+                  frameworks: state.frameworks,
+                  topics: state.topics,
+                  grade: state.grade,
+                  fields: state.fields,
+                  modules: state.modules,
+                  explain: detail.explain ?? null,
+                  onDone,
+                  onClose: closeEditor,
+                  onReload: () => reloadDetail(selected.id),
+                  t,
+                }),
+          )
+        }
+      }
+
       return h(
         'div',
         null,
@@ -4144,6 +4875,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           t,
           // 导入真题 / 答案册只属于真题页。
           showImport: examsPage,
+          // 文章抓取源（本报评论员…）只属于素材页；真题页不显示。
+          showSources: !examsPage,
           // 上传按钮并进这一行：管理来源 → 上传文件 → 管理主题
           uploadButton: [
             h('input', {
@@ -4266,33 +4999,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
               ),
             )
           : null,
-        editing && selected !== undefined && owns(selected) && selected.kind === 'essay'
-          ? h(EssayEditor, {
-              material: selected,
-              grade: state.grade,
-              fields: state.fields,
-              onDone,
-              onClose: closeEditor,
-              t,
-            })
-          : editing && selected !== undefined && owns(selected) && !examsPage && detail !== null
-            ? h(ArticleEditor, {
-              key: selected.id,
-              material: selected,
-              text: detail.text,
-              truncated: detail.truncated,
-              frameworks: state.frameworks,
-              topics: state.topics,
-              grade: state.grade,
-              fields: state.fields,
-              modules: state.modules,
-              explain: detail.explain ?? null,
-              onDone,
-              onClose: closeEditor,
-              onReload: () => reloadDetail(selected.id),
-              t,
-            })
-          : null,
         h(
           'label',
           { className: 'gk-kv', style: { display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 6, cursor: 'pointer' } },
@@ -4315,7 +5021,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                   { key: 'shenlun', label: t('mat.shenlun'), paper: 'shenlun', source: '' },
                 ]
               : [{ key: 'all', label: t('mat.topicAll'), source: '' }]),
-            ...origins.map((origin) => ({ key: `src:${origin}`, label: origin, source: origin })),
+            ...(examsPage ? [] : origins.map((origin) => ({ key: `src:${origin}`, label: origin, source: origin }))),
           ].map((chip) => {
             const active =
               chip.source === ''
@@ -4386,7 +5092,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                 onChange: (event) => setSort(event.target.value),
                 style: { height: 26, width: 140, fontSize: 11, padding: '0 6px' },
               },
-              h('option', { value: 'default' }, t('mat.sortDefault')),
               h('option', { value: 'new' }, t('mat.sortNew')),
               h('option', { value: 'old' }, t('mat.sortOld')),
             ),
@@ -4861,9 +5566,13 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         const base =
           day.kind === 'teach' || day.kind === 'train'
             ? `${day.module} · 第 ${day.no} 讲 ${day.title}（${day.inLecture}/${day.days}）`
-            : day.kind === 'recap'
-              ? t('cal.recap')
-              : t('cal.mock')
+            : day.kind === 'paper'
+              ? `${t('cal.paper')} · ${day.year ?? ''} ${day.paperKind === 'shenlun' ? t('mat.shenlun') : t('mat.xingce')}`
+              : day.kind === 'article'
+                ? t('cal.article')
+                : day.kind === 'recap'
+                  ? t('cal.recap')
+                  : t('cal.mock')
         return `${base}${suffix}`
       }
 
@@ -4889,8 +5598,9 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           'div',
           { className: 'gk-months' },
           [...months.entries()].map(([month, days]) => {
-            const first = new Date(`${days[0].date}T00:00:00`)
-            const offset = (first.getDay() + 6) % 7
+            const monthFirst = new Date(`${month}-01T00:00:00`)
+            // 计划可能从这个月的中旬开始：把 1 号到计划开始前的格子也空出来。
+            const offset = ((monthFirst.getDay() + 6) % 7) + (Number(days[0].date.slice(8)) - 1)
             return h(
               'div',
               { key: month, className: 'gk-month' },
@@ -4920,9 +5630,13 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                           ? '讲'
                           : day.kind === 'train'
                             ? '练'
-                            : day.kind === 'recap'
-                              ? '复'
-                              : '套',
+                            : day.kind === 'paper'
+                              ? '真'
+                              : day.kind === 'article'
+                                ? '素'
+                                : day.kind === 'recap'
+                                  ? '复'
+                                  : '套',
                     ),
                   ),
                 ),
@@ -5124,11 +5838,11 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const totals = study.totals
       const phaseName = (id) => t(`plan.phase.${id}.name`)
       const stat = (value, label) =>
-        h('div', { className: 'gk-stat' }, h('div', { className: 'gk-stat-v' }, String(value)), h('div', { className: 'gk-stat-l' }, label))
+        h('div', { className: 'gk-stat' }, h('div', { className: 'gk-stat-v' }, String(value)), h('div', { className: 'gk-stat-l', style: { fontWeight: 600 } }, label))
 
       return h(
         'div',
-        null,
+        { className: 'gk-plan' },
         h('p', { className: 'gk-hint', style: { marginTop: 0 } }, t('plan.intro2', {
           start: study.horizonStart,
           end: study.horizonEnd,
@@ -5138,17 +5852,11 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         h('p', { className: 'gk-label', style: { marginTop: 6 } }, t('plan.taskTitle')),
         h(
           'div',
-          { className: 'gk-stats' },
+          { className: 'gk-stats', style: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } },
           stat(totals.days, t('plan.t.days', { start: study.horizonStart, end: study.horizonEnd })),
-          stat(totals.lectures, t('plan.t.lectures')),
           stat(`${totals.papersHave}/${totals.papers}`, t('plan.t.papers')),
-        ),
-        h(
-          'div',
-          { className: 'gk-stats' },
           stat(`${totals.articlesHave}/${totals.articles}`, t('plan.t.articles')),
           stat(`${totals.questions}`, t('plan.t.questions', { exam: totals.examQuestions, essay: totals.essayQuestions })),
-          stat(totals.writes, t('plan.t.writes')),
         ),
 
         h('p', { className: 'gk-label', style: { marginTop: 14 } }, t('plan.perDayTitle')),
@@ -5159,7 +5867,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             exam: totals.examQuestions,
             days: totals.days,
             per: study.perDay.questions,
-            lectures: study.perDay.lecturesPerWeek,
+            papers: totals.papers,
           }),
         ),
         h(
@@ -5220,17 +5928,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                 'p',
                 { className: 'gk-item-meta', style: { margin: 0, lineHeight: 1.7 } },
                 [
-                  month.lectureDays > 0
-                    ? t('plan.m.lectures', {
-                        n: month.lectureDays,
-                        modules: Object.entries(month.modules)
-                          .map(([module, count]) => `${module} ${count}`)
-                          .join(' / '),
-                      })
-                    : t('plan.m.noLecture'),
-                  month.examYear === '' ? t('plan.m.rest') : t('plan.m.exam', { year: month.examYear }),
+                  month.papers > 0 ? t('plan.m.exam', { year: month.examYear }) : t('plan.m.rest'),
                   t('plan.m.articles', { n: month.articles }),
-                  t('plan.m.writes', { n: month.writes }),
                   t('plan.m.done', { done: month.fullDays, n: month.days }),
                 ].join(' · '),
               ),
@@ -5442,37 +6141,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             ),
           ),
         ),
-        h('p', { className: 'gk-label', style: { marginTop: 16 } }, t('plan.title')),
-        h('p', { className: 'gk-kv', style: { marginTop: 4, lineHeight: 1.55 } }, t('plan.hint')),
-        state.plan?.adjust === null || state.plan?.adjust === undefined
-          ? h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('plan.none'))
-          : h(
-              'p',
-              { className: 'gk-note', style: { marginTop: 6 } },
-              `${state.plan.adjust.at} · ${state.plan.adjust.summary}`,
-            ),
-        (state.plan?.proposal?.decisions ?? []).length === 0
-          ? h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('plan.noProposal'))
-          : h(
-              'div',
-              { className: 'gk-note', style: { marginTop: 6 } },
-              h('p', { className: 'gk-kv', style: { margin: 0 } }, `${t('plan.proposal')}：${state.plan.proposal.summary}`),
-              h('p', { className: 'gk-kv', style: { margin: '2px 0 0' } }, t('plan.proposalHint')),
-            ),
-        h(
-          'div',
-          { className: 'gk-actions' },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'gk-btn gk-btn--solid',
-              disabled: working !== '' || (state.plan?.proposal?.decisions ?? []).length === 0,
-              onClick: () => run('plan.rebalance'),
-            },
-            working === 'plan.rebalance' ? t('saving') : t('plan.run'),
-          ),
-        ),
         h('p', { className: 'gk-label', style: { marginTop: 16 } }, t('stats.path')),
         h('code', { className: 'gk-code' }, state.dataRoot),
         h('code', { className: 'gk-code' }, state.eventsFile),
@@ -5660,16 +6328,69 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       )
     }
 
+    /** 计划、日历、数据合成一个页；日历/数据是计划的子页。 */
+    function PlanTabs({ state, t, busy, onRefresh }) {
+      const [sub, setSub] = React.useState('plan')
+      const tabs = [
+        ['plan', 'plan.subPlan'],
+        ['calendar', 'tabCalendar'],
+        ['data', 'tabData'],
+      ]
+      return h(
+        'div',
+        null,
+        h(
+          'div',
+          { className: 'gk-tags', style: { marginBottom: 10, gap: 4 } },
+          tabs.map(([id, key]) =>
+            h(
+              'button',
+              {
+                key: id,
+                type: 'button',
+                className: 'gk-tag',
+                'data-hit': sub === id,
+                onClick: () => setSub(id),
+                style: {
+                  border: 0,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  fontSize: 12,
+                  padding: '3px 10px',
+                  background: sub === id ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
+                  color: sub === id ? '#fff' : 'var(--dsw-alias-label-secondary)',
+                },
+              },
+              t(key),
+            ),
+          ),
+        ),
+        sub === 'calendar'
+          ? h(CalendarView, { state, t })
+          : sub === 'data'
+            ? h(DataView, { state, busy, onRefresh, t })
+            : h(PlanView, { state, t }),
+      )
+    }
+
     function Page() {
       const ctx = React.useContext(Ctx)
       const { t } = useTranslate(ctx)
       const [state, setState] = React.useState(null)
       const [error, setError] = React.useState(null)
-      const [tab, setTabState] = React.useState(lastTab)
+      const [tab, setTabState] = React.useState(
+        ['today', 'plan', 'errors', 'materials', 'exams'].includes(lastTab) ? lastTab : 'today',
+      )
       const setTab = React.useCallback((next) => {
         lastTab = next
         setTabState(next)
       }, [])
+      /** Open one article from another page (错题 → 来源文章). */
+      const openMaterial = (id) => {
+        lastOpenId = id
+        lastEditing = true
+        setTab('materials')
+      }
       const [busy, setBusy] = React.useState(false)
 
       const load = React.useCallback(async () => {
@@ -5782,8 +6503,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             ['errors', 'tabErrors'],
             ['materials', 'tabMaterials'],
             ['exams', 'tabExams'],
-            ['calendar', 'tabCalendar'],
-            ['data', 'tabData'],
           ].map(([id, key]) =>
             h(
               'button',
@@ -5805,18 +6524,14 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           tab === 'today'
             ? todayBody
             : tab === 'plan'
-              ? h(PlanView, { state, t })
-              : tab === 'calendar'
-                ? h(CalendarView, { state, t })
-                : tab === 'errors'
-                  ? h(ErrorsView, { state, onDone: applyState, t })
-                  : tab === 'materials'
-                    ? h(MaterialsView, { key: 'materials', state, onDone: applyState, t, kind: 'article' })
-                    : tab === 'exams'
-                      ? h(MaterialsView, { key: 'exams', state, onDone: applyState, t, kind: 'exam' })
-                      : tab === 'cards'
-                        ? h(CardsView, { state, onDone: applyState, t })
-                      : h(DataView, { state, busy, onRefresh: refresh, t }),
+              ? h(PlanTabs, { state, t, busy, onRefresh: refresh })
+              : tab === 'errors'
+                ? h(ErrorsView, { state, onDone: applyState, t, onOpenMaterial: openMaterial })
+                : tab === 'materials'
+                  ? h(MaterialsView, { key: 'materials', state, onDone: applyState, t, kind: 'article' })
+                  : tab === 'exams'
+                    ? h(MaterialsView, { key: 'exams', state, onDone: applyState, t, kind: 'exam' })
+                    : null,
         ),
       )
     }

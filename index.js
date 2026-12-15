@@ -4454,21 +4454,22 @@ export function apply(ctx, config) {
 
   /* ---------------------------------------------------------------- route */
 
-  const handler = async (req, res) => {
+  const handler = async (req, res, peer) => {
     try {
       if (!sameOrigin(req)) {
         send(res, 403, { ok: false, error: 'forbidden' })
         return
       }
-      /* The composition's connection service gates every route; without it the
-         plugin fails closed rather than serving local records unprotected. */
-      if (typeof ctx.connection?.requestRejection !== 'function') {
-        send(res, 503, { ok: false, error: 'access-check-unavailable' })
-        return
-      }
-      const rejection = ctx.connection.requestRejection(req)
-      if (rejection !== undefined) {
-        send(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
+      /* 0.2.x：connection.requestRejection 做访问检查；
+         0.3：该函数已移除，由 webServer 的 auth: 'required' 准入，handler 收到已准入的 peer。 */
+      if (typeof ctx.connection?.requestRejection === 'function') {
+        const rejection = ctx.connection.requestRejection(req)
+        if (rejection !== undefined) {
+          send(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
+          return
+        }
+      } else if (!peer) {
+        send(res, 401, { ok: false, error: 'unauthorized' })
         return
       }
       const pathname = new URL(req.url ?? '/', 'http://focus-loop.local').pathname
@@ -4593,7 +4594,7 @@ export function apply(ctx, config) {
     }
   }
 
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE, handler }))
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE, handler, auth: 'required' }))
 }
 
 /* ------------------------------------------------------------------ utils */

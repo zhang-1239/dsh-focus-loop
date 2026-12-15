@@ -1,6 +1,6 @@
 {
   "name": "@zhangxij/dsh-focus-loop",
-  "version": "0.40.5",
+  "version": "0.40.6",
   "private": false,
   "type": "module",
   "description": "把今天要做的三件事、到期复习和限时练习收在一个面板里，记录写在本机文件里。",
@@ -66,6 +66,6 @@
     }
   },
   "engines": {
-    "dsh": "^0.2.1"
+    "dsh": "^0.2.1 || ^0.3.0-rc.2"
   }
 }

@@ -1578,7 +1578,9 @@ export function apply(ctx, config) {
     return { verdict, hits, misses, corrected }
   }
 
-  /** 五题批改：按题给训练估分 + 采分点 + 改法，不承诺官方分。 */
+  /**
+   * 五题批改：按题给训练估分 + 采分点 + 改法，不承诺官方分。
+   */
   const examGradePrompt = (material, text, exam, answers, style, kinds = EXAM_KINDS) => {
     const lines = [
       '你是国考申论阅卷人（训练估分，不是官方评分）。' + STYLE_HINTS[style],
@@ -1643,6 +1645,112 @@ export function apply(ctx, config) {
     }
     if (Object.keys(items).length === 0) return null
     return { items, overall: String(parsed.overall ?? '').trim().slice(0, 500) }
+  }
+
+  /**
+   * 专家讲评：和阅卷人分开。只讲怎么做题、采分点、结构和写法，不重新打分；
+   * 可以引用阅卷人的估分作为诊断背景，但输出存到独立的 examExpert。
+   */
+  const examExpertPrompt = (material, text, exam, answers, kind, gradeItem) => {
+    const spec = EXAM_KINDS.find((item) => item.kind === kind)
+    const question = (exam.questions ?? []).find((item) => item.kind === kind)
+    const lines = [
+      '你是一位申论培训专家/教练，不是阅卷人。你的任务是教会学习者怎么做这道题，而不是只给分。',
+      '不要重新打分，不要承诺官方分数。先把方法讲清楚，再针对学习者的答案诊断，给出可照做的步骤和示范。',
+      `题型：${spec.label} · 满分 ${spec.score} 分 · ${spec.maxChars} 字左右`,
+      `题干：${question?.stem ?? '（缺失）'}`,
+      `要求：${(question?.requirements ?? []).join('；') || '（无）'}`,
+      `学习者作答：${answers[kind] === '' ? '（空）' : answers[kind]}`,
+      gradeItem === null || gradeItem === undefined
+        ? '阅卷人还没有估分；直接讲方法即可。'
+        : `阅卷人已有估分：${gradeItem.score}/${spec.score}；写到：${(gradeItem.hits ?? []).join('；') || '（无）'}；漏掉：${(gradeItem.misses ?? []).join('；') || '（无）'}；评语：${gradeItem.comment || '（无）'}`,
+      '请只输出 JSON（不要 markdown 代码块）：',
+      JSON.stringify({
+        overview: '这道题考什么、设问要怎么理解（≤120字）',
+        scorePoints: [{ point: '采分点', score: 0 }],
+        approach: '审题和从材料找点的方法（≤200字）',
+        steps: ['第一步…', '第二步…', '第三步…'],
+        outline: '示范提纲或段落安排（≤400字）',
+        diagnosis: '针对学习者这次作答的具体问题（≤150字）',
+        practice: '下一次怎么练（≤120字）',
+      }),
+      'scorePoints 给 3–6 条，score 是该点大致分值；steps 给 3–5 条；outline 用分条文字，不要写成完整范文。',
+      '',
+      `文章标题：${material.title || material.name}`,
+      `文章正文（截取）：${text}`,
+    ]
+    return lines.join('\n')
+  }
+
+  const parseExamExpert = (text, spec) => {
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    let parsed
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1))
+    } catch {
+      return null
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const asText = (value) =>
+      Array.isArray(value)
+        ? value
+            .map((item) =>
+              item !== null && typeof item === 'object'
+                ? [item.title, item.detail].filter(Boolean).join('：')
+                : String(item ?? ''),
+            )
+            .join('\n')
+        : String(value ?? '')
+    const rawPoints = Array.isArray(parsed.scorePoints)
+      ? parsed.scorePoints
+      : parsed.scorePoints !== null && typeof parsed.scorePoints === 'object'
+        ? [parsed.scorePoints]
+        : []
+    const scorePoints = rawPoints
+      .slice(0, 8)
+      .map((item) => {
+        if (item !== null && typeof item === 'object') {
+          const point = String(item.point ?? item.text ?? '').trim().slice(0, 120)
+          if (point === '') return null
+          const score = Math.max(0, Math.min(spec.score, Math.round(Number(item.score) || 0)))
+          return { point, score }
+        }
+        const point = String(item ?? '').trim().slice(0, 120)
+        return point === '' ? null : { point, score: 0 }
+      })
+      .filter((item) => item !== null)
+    const steps = (Array.isArray(parsed.steps) ? parsed.steps : [])
+      .map((item) =>
+        item !== null && typeof item === 'object'
+          ? [item.title, item.detail].filter(Boolean).join('：')
+          : String(item ?? ''),
+      )
+      .map((item) => item.trim().slice(0, 200))
+      .filter((item) => item !== '')
+      .slice(0, 6)
+    const result = {
+      overview: asText(parsed.overview).trim().slice(0, 300),
+      scorePoints,
+      approach: asText(parsed.approach).trim().slice(0, 400),
+      steps,
+      outline: asText(parsed.outline).trim().slice(0, 1200),
+      diagnosis: asText(parsed.diagnosis).trim().slice(0, 400),
+      practice: asText(parsed.practice).trim().slice(0, 300),
+    }
+    if (
+      result.overview === '' &&
+      result.scorePoints.length === 0 &&
+      result.approach === '' &&
+      result.steps.length === 0 &&
+      result.outline === '' &&
+      result.diagnosis === '' &&
+      result.practice === ''
+    ) {
+      return null
+    }
+    return result
   }
 
   /**
@@ -1979,6 +2087,8 @@ export function apply(ctx, config) {
             readingReview: null,
             // AI 对五道题的批改结果。
             examGrade: null,
+            // 专家讲评（教方法）与阅卷人估分分开存。
+            examExpert: null,
           })
           break
         }
@@ -2029,6 +2139,24 @@ export function apply(ctx, config) {
                 Object.keys(items).length === 0
                   ? null
                   : { ...previous, items, answers: nextAnswers, overall: dropped ? '' : previous.overall }
+            }
+            // 专家讲评同样按题作废：哪道题的作答变了，就只删哪道。
+            const previousExpert = material.examExpert
+            if (previousExpert !== null && previousExpert !== undefined) {
+              const previousAnswers = previousExpert.answers ?? {}
+              const items = { ...(previousExpert.items ?? {}) }
+              for (const spec of EXAM_KINDS) {
+                if (
+                  previousAnswers[spec.kind] === undefined ||
+                  previousAnswers[spec.kind] !== nextAnswers[spec.kind]
+                ) {
+                  delete items[spec.kind]
+                }
+              }
+              material.examExpert =
+                Object.keys(items).length === 0
+                  ? null
+                  : { ...previousExpert, items, answers: nextAnswers }
             }
             material.examAnswers = nextAnswers
           }
@@ -2106,8 +2234,9 @@ export function apply(ctx, config) {
               model: String(body.model ?? ''),
               at: event.at,
             }
-            // 题目换了，旧批改就作废。
+            // 题目换了，旧批改和旧讲评就作废。
             material.examGrade = null
+            material.examExpert = null
           }
           break
         }
@@ -2163,6 +2292,77 @@ export function apply(ctx, config) {
               model: String(body.model ?? ''),
               at: event.at,
             }
+            // 作答变了的题，旧的专家讲评也作废；没变的题保留。
+            const previousExpert = material.examExpert
+            if (previousExpert !== null && previousExpert !== undefined) {
+              const previousAnswers = previousExpert.answers ?? {}
+              const expertItems = { ...(previousExpert.items ?? {}) }
+              for (const spec of EXAM_KINDS) {
+                if (previousAnswers[spec.kind] === undefined || previousAnswers[spec.kind] !== answers[spec.kind]) {
+                  delete expertItems[spec.kind]
+                }
+              }
+              material.examExpert =
+                Object.keys(expertItems).length === 0
+                  ? null
+                  : { ...previousExpert, items: expertItems, answers }
+            }
+          }
+          break
+        }
+        case 'article.exam.expert': {
+          const material = materials.get(body.materialId)
+          if (material !== undefined) {
+            const answers =
+              body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)
+                ? Object.fromEntries(
+                    EXAM_KINDS.map((spec) => [spec.kind, String(body.answers[spec.kind] ?? '').slice(0, 6000)]),
+                  )
+                : (material.examAnswers ?? {})
+            if (body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)) {
+              material.examAnswers = answers
+            }
+            const previous = material.examExpert
+            const previousItems = previous?.items ?? {}
+            const previousAnswers = previous?.answers ?? {}
+            const items = {}
+            const raw = body.item
+            for (const spec of EXAM_KINDS) {
+              if (spec.kind === String(body.kind ?? '') && raw !== null && raw !== undefined && typeof raw === 'object') {
+                items[spec.kind] = {
+                  overview: String(raw.overview ?? ''),
+                  scorePoints: Array.isArray(raw.scorePoints)
+                    ? raw.scorePoints.slice(0, 8).map((point) => ({
+                        point: String(point?.point ?? '').slice(0, 120),
+                        score: Math.max(0, Math.min(spec.score, Number(point?.score) || 0)),
+                      }))
+                    : [],
+                  approach: String(raw.approach ?? ''),
+                  steps: Array.isArray(raw.steps) ? raw.steps.map(String).slice(0, 6) : [],
+                  outline: String(raw.outline ?? ''),
+                  diagnosis: String(raw.diagnosis ?? ''),
+                  practice: String(raw.practice ?? ''),
+                }
+                continue
+              }
+              if (previousItems[spec.kind] !== undefined) {
+                const was = previousAnswers[spec.kind]
+                if (was !== undefined && was === answers[spec.kind]) items[spec.kind] = previousItems[spec.kind]
+              }
+            }
+            material.examExpert =
+              Object.keys(items).length === 0
+                ? null
+                : {
+                    items,
+                    answers,
+                    usage:
+                      body.usage !== null && typeof body.usage === 'object'
+                        ? { input: Number(body.usage.input) || 0, output: Number(body.usage.output) || 0 }
+                        : null,
+                    model: String(body.model ?? ''),
+                    at: event.at,
+                  }
           }
           break
         }
@@ -3215,6 +3415,7 @@ export function apply(ctx, config) {
         reading: material.reading ?? '',
         readingReview: material.readingReview ?? null,
         examGrade: material.examGrade ?? null,
+        examExpert: material.examExpert ?? null,
       })),
       levels: Object.keys(LEVELS).map((level) => ({
         level,
@@ -3807,6 +4008,62 @@ export function apply(ctx, config) {
           },
         })
         return { ok: true, grade: { items, overall }, model }
+      }
+
+      case 'exam.expert': {
+        const material = state.materials.find((item) => item.id === body.materialId)
+        if (material === undefined) return { ok: false, error: 'material-not-found' }
+        if (material.exam === null || (material.exam?.questions ?? []).length === 0) {
+          return { ok: false, error: 'exam-required' }
+        }
+        const settings = readSettings()
+        const grade = settings.grade
+        if (grade.provider === '' || grade.model === '') return { ok: false, error: 'model-not-configured' }
+        const kind = String(body.kind ?? '')
+        const spec = EXAM_KINDS.find((item) => item.kind === kind)
+        if (spec === undefined) return { ok: false, error: 'bad-kind' }
+        const source =
+          body.answers !== null && typeof body.answers === 'object' && !Array.isArray(body.answers)
+            ? body.answers
+            : (material.examAnswers ?? {})
+        const answers = Object.fromEntries(
+          EXAM_KINDS.map((item) => [item.kind, String(source[item.kind] ?? '').trim().slice(0, 6000)]),
+        )
+        const found = readMaterial(material.id)
+        const articleText = found === null ? '' : found.text.replace(/\s+/g, ' ').trim()
+        if (articleText.length < 200) return { ok: false, error: 'no-text' }
+        const result = await completeText({
+          provider: grade.provider,
+          model: grade.model,
+          maxTokens: 2400,
+          prompt: examExpertPrompt(
+            material,
+            articleText.slice(0, 6000),
+            material.exam,
+            answers,
+            kind,
+            material.examGrade?.items?.[kind] ?? null,
+          ),
+        })
+        if (result.ok !== true) return { ok: false, error: result.error }
+        const parsed = parseExamExpert(result.text, spec)
+        if (parsed === null) return { ok: false, error: 'model-bad-response' }
+        const model = `${grade.provider}/${grade.model}`
+        append({
+          type: 'article.exam.expert',
+          payload: {
+            materialId: material.id,
+            kind,
+            item: parsed,
+            answers,
+            model,
+            usage:
+              result.usage === null
+                ? null
+                : { input: Number(result.usage.input) || 0, output: Number(result.usage.output) || 0 },
+          },
+        })
+        return { ok: true, expert: parsed, model }
       }
 
       case 'grade.config.save': {

@@ -296,7 +296,7 @@ window.__ModuleLoader__.load({
         'errors.answerText': '答案 / 思路：{text}',
         'errors.noAnswer': '答案还没填，点「编辑」补上。',
         'errors.userAnswer': '我的答案：{text}',
-        'errors.aiGrade': 'AI 批改：{score} / {total} 分',
+        'errors.aiGrade': '阅卷人批改：{score} / {total} 分',
         'errors.lastWrong': '上次错选：{chosen} · {date} · {mode}',
         'errors.lastWrongNoChoice': '上次做错：{date} · {mode}',
         'errors.modeTimed': '限时',
@@ -418,13 +418,24 @@ window.__ModuleLoader__.load({
         'mat.articleStructureHint': '写这篇的结构：总分总、三段式、并列式……直接输入新的，保存后会进入下次的候选。',
         'mat.examPending': '建议：先生成 5 题',
         'mat.examAnswer': '建议：开始作答',
-        'mat.examGrade': '建议：AI 批改',
-        'mat.examGraded': '已批改 · 总分 {n}/100',
-        'mat.examGradedShort': '已批改 {n}/100',
+        'mat.examGrade': '建议：阅卷人批改',
+        'mat.examGraded': '阅卷人已批改 · 总分 {n}/100',
+        'mat.examGradedShort': '阅卷人 {n}/100',
         'mat.examReady': '已出题',
         'mat.examNotReady': '未出题',
         'mat.closeEditor': '关闭',
-        'exam.gradeOne': 'AI 批改这道',
+        'exam.gradeOne': '阅卷人批改',
+        'exam.expertOne': '专家讲评',
+        'exam.expertizing': '专家讲评中…',
+        'exam.graderTitle': '阅卷人批改',
+        'exam.expertTitle': '专家讲评',
+        'exam.expertOverview': '考什么',
+        'exam.expertPoints': '采分点',
+        'exam.expertApproach': '怎么做',
+        'exam.expertSteps': '步骤',
+        'exam.expertOutline': '示范提纲',
+        'exam.expertDiagnosis': '你的答案问题',
+        'exam.expertPractice': '下一步怎么练',
         'exam.generate': '生成 5 题',
         'exam.regenerate': '重新生成 5 题',
         'exam.generating': 'AI 出题中…',
@@ -450,26 +461,36 @@ window.__ModuleLoader__.load({
         'reading.misses': '漏掉 / 偏差',
         'reading.corrected': '更准确的结构概括',
         'reading.failed': '核对失败：{why}',
-        'exam.grade': 'AI 批改 5 题',
-        'exam.grading': 'AI 批改中…',
+        'reading.record': 'AI 批改记录',
+        'reading.collapse': '收起',
+        'reading.expand': '展开查看',
+        'exam.grade': '阅卷人批改 5 题',
+        'exam.grading': '阅卷人批改中…',
         'exam.required': '先生成 5 道题，再批改。',
         'exam.answersRequired': '先写至少一道题的答案。',
         'exam.gradeScore': '{score} / {total} 分',
         'exam.gradeHits': '写到',
         'exam.gradeMisses': '漏掉',
+        'exam.gradeComment': '评语',
         'exam.gradeFix': '改法：{text}',
+        'exam.gradeFixLabel': '改法',
         'exam.gradeOverall': '总评：{text}',
+        'exam.gradeOverallLabel': '总评',
+        'exam.expertRead': '朗读',
+        'exam.expertStop': '停止',
+        'exam.readUnsupported': '当前环境不支持朗读。',
         'exam.gradeTotal': '总分 {score} / 100',
-        'exam.gradeFailed': '批改失败：{why}',
+        'exam.gradeFailed': '阅卷人批改失败：{why}',
+        'exam.expertFailed': '专家讲评失败：{why}',
         'exam.logToErrors': '记到错题',
         'exam.logged': '已记到错题',
-        'exam.logHint': '先点「AI 批改这道」，再记到错题',
+        'exam.logHint': '先点「阅卷人批改」，再记到错题',
         'exam.logFailed': '没有匹配到申论微技能，无法记到错题。',
-        'grade.style': '批改风格',
+        'grade.style': '阅卷人批改风格',
         'grade.styleStrict': '严格',
         'grade.styleStandard': '标准',
         'grade.styleEncouraging': '鼓励',
-        'grade.styleHint': '人设固定为「申论阅卷人」；这里只调语气和给分宽严。',
+        'grade.styleHint': '这里只调「阅卷人批改」的语气和给分宽严；专家讲评走教学角色，不重新打分。',
         'mat.topicAll': '全部',
         'mat.exams': '真题',
         'mat.articles': '素材',
@@ -511,9 +532,9 @@ window.__ModuleLoader__.load({
         'essay.imageOnly': '这是扫描件，系统不识别图片文字——请把要点手打进来。',
         'mat.bank': '题库 {n} 题',
         'grade.open': '批改设置',
-        'grade.title': 'AI 批改 / 模型',
+        'grade.title': '模型与批改',
         'grade.fields': '参与批改的字段（只发勾选的）',
-        'grade.model': '用哪个模型',
+        'grade.model': '用哪个模型（阅卷人 / 专家共用）',
         'grade.modelEmpty': '当前 DSH 没有可用的模型（没有挂 provider）。',
         'grade.modelLoading': '正在读取模型清单…',
         'grade.pick': '选择模型…',
@@ -894,7 +915,7 @@ window.__ModuleLoader__.load({
         'errors.answerText': 'Answer / reasoning: {text}',
         'errors.noAnswer': 'No answer yet — click Edit to add it.',
         'errors.userAnswer': 'My answer: {text}',
-        'errors.aiGrade': 'AI grade: {score} / {total}',
+        'errors.aiGrade': 'Grader: {score} / {total}',
         'errors.lastWrong': 'Last wrong pick: {chosen} · {date} · {mode}',
         'errors.lastWrongNoChoice': 'Last marked wrong: {date} · {mode}',
         'errors.modeTimed': 'timed',
@@ -1016,13 +1037,24 @@ window.__ModuleLoader__.load({
         'mat.articleStructureHint': 'Describe this article\'s structure: overall-to-parts, three-part, parallel… Type a new one and it becomes a suggestion next time.',
         'mat.examPending': 'Next: generate the 5 questions',
         'mat.examAnswer': 'Next: write your answers',
-        'mat.examGrade': 'Next: grade the answers',
-        'mat.examGraded': 'Graded · total {n}/100',
-        'mat.examGradedShort': 'Graded {n}/100',
+        'mat.examGrade': 'Next: grader',
+        'mat.examGraded': 'Grader result · total {n}/100',
+        'mat.examGradedShort': 'Grader {n}/100',
         'mat.examReady': 'Questions ready',
         'mat.examNotReady': 'No questions yet',
         'mat.closeEditor': 'Close',
-        'exam.gradeOne': 'Grade this one',
+        'exam.gradeOne': 'Grader: grade',
+        'exam.expertOne': 'Expert review',
+        'exam.expertizing': 'Preparing review…',
+        'exam.graderTitle': 'Grader',
+        'exam.expertTitle': 'Expert review',
+        'exam.expertOverview': 'What it tests',
+        'exam.expertPoints': 'Scoring points',
+        'exam.expertApproach': 'How to approach',
+        'exam.expertSteps': 'Steps',
+        'exam.expertOutline': 'Model outline',
+        'exam.expertDiagnosis': 'What went wrong',
+        'exam.expertPractice': 'Next practice',
         'exam.generate': 'Generate 5 questions',
         'exam.regenerate': 'Regenerate 5 questions',
         'exam.generating': 'Generating…',
@@ -1048,26 +1080,36 @@ window.__ModuleLoader__.load({
         'reading.misses': 'Missing or off',
         'reading.corrected': 'A more accurate outline',
         'reading.failed': 'Review failed: {why}',
-        'exam.grade': 'Grade the 5 answers',
+        'reading.record': 'AI review',
+        'reading.collapse': 'Collapse',
+        'reading.expand': 'Show review',
+        'exam.grade': 'Grader: grade all 5',
         'exam.grading': 'Grading…',
         'exam.required': 'Generate the 5 questions first.',
         'exam.answersRequired': 'Write at least one answer first.',
         'exam.gradeScore': '{score} / {total}',
         'exam.gradeHits': 'Hit',
         'exam.gradeMisses': 'Missed',
+        'exam.gradeComment': 'Comment',
         'exam.gradeFix': 'Fix: {text}',
+        'exam.gradeFixLabel': 'Fix',
         'exam.gradeOverall': 'Overall: {text}',
+        'exam.gradeOverallLabel': 'Overall',
+        'exam.expertRead': 'Read aloud',
+        'exam.expertStop': 'Stop',
+        'exam.readUnsupported': 'Speech is not supported in this environment.',
         'exam.gradeTotal': 'Total {score} / 100',
-        'exam.gradeFailed': 'Grading failed: {why}',
+        'exam.gradeFailed': 'Grader failed: {why}',
+        'exam.expertFailed': 'Expert review failed: {why}',
         'exam.logToErrors': 'Log to wrong answers',
         'exam.logged': 'Logged',
-        'exam.logHint': 'Grade this answer first, then log it',
+        'exam.logHint': 'Run the grader first, then log it',
         'exam.logFailed': 'No matching 申论 micro-skill; cannot log this question.',
-        'grade.style': 'Grading style',
+        'grade.style': 'Grader style',
         'grade.styleStrict': 'Strict',
         'grade.styleStandard': 'Standard',
         'grade.styleEncouraging': 'Encouraging',
-        'grade.styleHint': 'The persona stays "申论 examiner"; this only changes tone and how tight the scores are.',
+        'grade.styleHint': 'This only changes the tone and scoring width of 阅卷人批改; 专家讲评 uses the teaching role and never re-scores.',
         'mat.topicAll': 'All',
         'mat.exams': 'Papers',
         'mat.articles': 'Articles',
@@ -1109,9 +1151,9 @@ window.__ModuleLoader__.load({
         'essay.imageOnly': 'This is a scan, so nothing is read from the image type the points yourself.',
         'mat.bank': '{n} questions in the bank',
         'grade.open': 'Grade settings',
-        'grade.title': 'AI grading / model',
+        'grade.title': 'Model and grading',
         'grade.fields': 'Fields sent for grading (only ticked ones)',
-        'grade.model': 'Model',
+        'grade.model': 'Model (shared by grader and expert)',
         'grade.modelEmpty': 'This DSH has no model available (no provider mounted).',
         'grade.modelLoading': 'Reading the model catalog',
         'grade.pick': 'Pick a model',
@@ -1354,6 +1396,9 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
   background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
   font-size: 11px; line-height: 1.6;
 }
+/* 阅卷人 / 专家讲评：分项标题和关键字加粗。 */
+.gk-exam-note .gk-label { font-weight: 600; }
+.gk-exam-note strong { font-weight: 600; }
 /* AI grading: one summary strip above the split, one note under each field. */
 .gk-ai-grade {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
@@ -3342,9 +3387,12 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const [leftWidth, setLeftWidth] = React.useState(46)
       const [grading, setGrading] = React.useState(false)
       const [gradingKind, setGradingKind] = React.useState('')
+      const [expertizingKind, setExpertizingKind] = React.useState('')
+      const [speakingKind, setSpeakingKind] = React.useState('')
       const [loggedKinds, setLoggedKinds] = React.useState({})
       const [examGenerating, setExamGenerating] = React.useState(false)
       const [readingReviewing, setReadingReviewing] = React.useState(false)
+      const [readingCollapsed, setReadingCollapsed] = React.useState(false)
       const [showSettings, setShowSettings] = React.useState(false)
       const [font, setFont] = React.useState(lastFont)
 
@@ -3486,6 +3534,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             reading: form.reading,
           })
           onDone(payload.state)
+          setReadingCollapsed(false)
         } catch (caught) {
           const code = caught.code ?? ''
           setError(
@@ -3547,6 +3596,90 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           setGradingKind('')
         }
       }
+
+      /** 专家讲评：教方法，不重新打分；和阅卷人的结果分开保存。 */
+      const expertOne = async (kind) => {
+        setExpertizingKind(kind)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'exam.expert',
+            materialId: material.id,
+            answers: form.examAnswers,
+            kind,
+          })
+          onDone(payload.state)
+        } catch (caught) {
+          const code = caught.code ?? ''
+          setError(
+            code === 'exam-required'
+              ? t('exam.required')
+              : code === 'model-not-configured'
+                ? t('exam.modelMissing')
+                : code === 'no-text'
+                  ? t('errorLoad')
+                  : t('exam.expertFailed', { why: code || 'http' }),
+          )
+        } finally {
+          setExpertizingKind('')
+        }
+      }
+
+      /** 朗读用文本：只读专家讲评，按分项串起来。 */
+      const expertSpeechText = (expert) => {
+        const parts = []
+        if (expert.overview) parts.push(`${t('exam.expertOverview')}：${expert.overview}`)
+        if ((expert.scorePoints ?? []).length > 0) {
+          parts.push(
+            `${t('exam.expertPoints')}：${expert.scorePoints
+              .map((point) => `${point.point}${point.score > 0 ? `，${point.score} 分` : ''}`)
+              .join('；')}`,
+          )
+        }
+        if (expert.approach) parts.push(`${t('exam.expertApproach')}：${expert.approach}`)
+        if ((expert.steps ?? []).length > 0) {
+          parts.push(`${t('exam.expertSteps')}：${expert.steps.map((step, index) => `${index + 1}，${step}`).join('；')}`)
+        }
+        if (expert.outline) parts.push(`${t('exam.expertOutline')}：${expert.outline}`)
+        if (expert.diagnosis) parts.push(`${t('exam.expertDiagnosis')}：${expert.diagnosis}`)
+        if (expert.practice) parts.push(`${t('exam.expertPractice')}：${expert.practice}`)
+        return parts.join('。')
+      }
+
+      const speakExpert = (kind, expert) => {
+        if (
+          typeof window === 'undefined' ||
+          !('speechSynthesis' in window) ||
+          typeof window.SpeechSynthesisUtterance === 'undefined'
+        ) {
+          setError(t('exam.readUnsupported'))
+          return
+        }
+        const synth = window.speechSynthesis
+        if (speakingKind === kind) {
+          synth.cancel()
+          setSpeakingKind('')
+          return
+        }
+        const text = expertSpeechText(expert)
+        if (text === '') return
+        synth.cancel()
+        const utterance = new window.SpeechSynthesisUtterance(text)
+        utterance.lang = 'zh-CN'
+        utterance.rate = 1
+        utterance.onend = () => setSpeakingKind((current) => (current === kind ? '' : current))
+        utterance.onerror = () => setSpeakingKind((current) => (current === kind ? '' : current))
+        synth.speak(utterance)
+        setSpeakingKind(kind)
+      }
+
+      /** 朗读时离开文章，停止声音。 */
+      React.useEffect(
+        () => () => {
+          if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel()
+        },
+        [],
+      )
 
       /** 把这篇文章的这道题（含我的作答和 AI 批改）记进错题，来源就是这篇文章。 */
       const logExamToErrors = async (spec, question) => {
@@ -3637,7 +3770,12 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           h('button', { type: 'button', className: 'gk-btn gk-btn--solid', disabled: busy, onClick: save }, t('mat.saveOutline')),
           h(
             'button',
-            { type: 'button', className: 'gk-btn', disabled: busy || grading || gradingKind !== '', onClick: gradeExam },
+            {
+              type: 'button',
+              className: 'gk-btn',
+              disabled: busy || grading || gradingKind !== '' || expertizingKind !== '',
+              onClick: gradeExam,
+            },
             grading ? t('exam.grading') : t('exam.grade'),
           ),
           // 拆解小类和批改设置合成一个「设置」：都是"这一页怎么记"的配置。
@@ -3745,24 +3883,44 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
               ? null
               : h(
                   'div',
-                  { className: 'gk-note', style: { marginTop: 8 } },
-                  h('p', { className: 'gk-label' }, t('reading.verdict', { verdict: material.readingReview.verdict })),
-                  (material.readingReview.hits ?? []).length === 0
-                    ? null
-                    : h('p', { className: 'gk-kv' }, `${t('reading.hits')}：${material.readingReview.hits.join('；')}`),
-                  (material.readingReview.misses ?? []).length === 0
+                  { style: { marginTop: 8 } },
+                  h(
+                    'div',
+                    { className: 'gk-actions', style: { marginTop: 0 } },
+                    h('span', { className: 'gk-label', style: { margin: 0 } }, t('reading.record')),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gk-btn',
+                        onClick: () => setReadingCollapsed((value) => !value),
+                      },
+                      readingCollapsed ? t('reading.expand') : t('reading.collapse'),
+                    ),
+                  ),
+                  readingCollapsed
                     ? null
                     : h(
-                        'p',
-                        { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
-                        `${t('reading.misses')}：${material.readingReview.misses.join('；')}`,
-                      ),
-                  material.readingReview.corrected === ''
-                    ? null
-                    : h(
-                        'p',
-                        { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
-                        `${t('reading.corrected')}：\n${material.readingReview.corrected}`,
+                        'div',
+                        { className: 'gk-note', style: { marginTop: 6 } },
+                        h('p', { className: 'gk-label' }, t('reading.verdict', { verdict: material.readingReview.verdict })),
+                        (material.readingReview.hits ?? []).length === 0
+                          ? null
+                          : h('p', { className: 'gk-kv' }, `${t('reading.hits')}：${material.readingReview.hits.join('；')}`),
+                        (material.readingReview.misses ?? []).length === 0
+                          ? null
+                          : h(
+                              'p',
+                              { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                              `${t('reading.misses')}：${material.readingReview.misses.join('；')}`,
+                            ),
+                        material.readingReview.corrected === ''
+                          ? null
+                          : h(
+                              'p',
+                              { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
+                              `${t('reading.corrected')}：\n${material.readingReview.corrected}`,
+                            ),
                       ),
                 ),
           ),
@@ -3792,6 +3950,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           EXAM_KINDS.map((spec) => {
             const question = (material.exam?.questions ?? []).find((item) => item.kind === spec.kind)
             const graded = material.examGrade?.items?.[spec.kind]
+            const expert = material.examExpert?.items?.[spec.kind]
             return h(
               'div',
               { key: spec.kind, className: 'gk-panel', style: { marginTop: 10 } },
@@ -3814,27 +3973,6 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                           question.requirements.map((line, index) => h('li', { key: index }, line)),
                         ),
                   ),
-              graded === undefined
-                ? null
-                : h(
-                    'div',
-                    { className: 'gk-note', style: { margin: '0 0 8px' } },
-                    h('p', { className: 'gk-label' }, t('exam.gradeScore', { score: graded.score, total: spec.score })),
-                    (graded.hits ?? []).length === 0
-                      ? null
-                      : h('p', { className: 'gk-kv' }, `${t('exam.gradeHits')}：${graded.hits.join('；')}`),
-                    (graded.misses ?? []).length === 0
-                      ? null
-                      : h(
-                          'p',
-                          { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
-                          `${t('exam.gradeMisses')}：${graded.misses.join('；')}`,
-                        ),
-                    graded.comment === '' ? null : h('p', { className: 'gk-kv' }, graded.comment),
-                    graded.fix === ''
-                      ? null
-                      : h('p', { className: 'gk-kv', style: { fontWeight: 600 } }, t('exam.gradeFix', { text: graded.fix })),
-                  ),
               h('textarea', {
                 className: 'gk-area',
                 rows: 5,
@@ -3846,6 +3984,146 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                     examAnswers: { ...current.examAnswers, [spec.kind]: event.target.value },
                   })),
               }),
+              graded === undefined
+                ? null
+                : h(
+                    'div',
+                    { className: 'gk-note gk-exam-note', style: { margin: '8px 0' } },
+                    h(
+                      'p',
+                      { className: 'gk-label' },
+                      `${t('exam.graderTitle')} · ${t('exam.gradeScore', { score: graded.score, total: spec.score })}`,
+                    ),
+                    (graded.hits ?? []).length === 0
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv' },
+                          h('strong', null, `${t('exam.gradeHits')}：`),
+                          graded.hits.join('；'),
+                        ),
+                    (graded.misses ?? []).length === 0
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                          h('strong', null, `${t('exam.gradeMisses')}：`),
+                          graded.misses.join('；'),
+                        ),
+                    graded.comment === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv' },
+                          h('strong', null, `${t('exam.gradeComment')}：`),
+                          graded.comment,
+                        ),
+                    graded.fix === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv' },
+                          h('strong', null, `${t('exam.gradeFixLabel')}：`),
+                          graded.fix,
+                        ),
+                  ),
+              expert === undefined
+                ? null
+                : h(
+                    'div',
+                    { className: 'gk-note gk-exam-note', style: { margin: '8px 0' } },
+                    h(
+                      'div',
+                      { className: 'gk-actions', style: { marginTop: 0 } },
+                      h('span', { className: 'gk-label', style: { margin: 0 } }, t('exam.expertTitle')),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'gk-btn',
+                          onClick: () => speakExpert(spec.kind, expert),
+                        },
+                        speakingKind === spec.kind ? t('exam.expertStop') : t('exam.expertRead'),
+                      ),
+                    ),
+                    expert.overview === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { marginTop: 6 } },
+                          h('strong', null, `${t('exam.expertOverview')}：`),
+                          expert.overview,
+                        ),
+                    (expert.scorePoints ?? []).length === 0
+                      ? null
+                      : h(
+                          'div',
+                          { style: { marginTop: 4 } },
+                          h(
+                            'p',
+                            { className: 'gk-label', style: { margin: '4px 0 2px' } },
+                            t('exam.expertPoints'),
+                          ),
+                          expert.scorePoints.map((point, index) =>
+                            h(
+                              'p',
+                              { key: index, className: 'gk-kv', style: { margin: '1px 0' } },
+                              `${index + 1}. ${point.point}${point.score > 0 ? `（${point.score} 分）` : ''}`,
+                            ),
+                          ),
+                        ),
+                    expert.approach === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { marginTop: 6 } },
+                          h('strong', null, `${t('exam.expertApproach')}：`),
+                          expert.approach,
+                        ),
+                    (expert.steps ?? []).length === 0
+                      ? null
+                      : h(
+                          'div',
+                          { style: { marginTop: 4 } },
+                          h(
+                            'p',
+                            { className: 'gk-label', style: { margin: '4px 0 2px' } },
+                            t('exam.expertSteps'),
+                          ),
+                          expert.steps.map((step, index) =>
+                            h(
+                              'p',
+                              { key: index, className: 'gk-kv', style: { margin: '1px 0' } },
+                              `${index + 1}. ${step}`,
+                            ),
+                          ),
+                        ),
+                    expert.outline === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
+                          h('strong', null, `${t('exam.expertOutline')}：`),
+                          '\n',
+                          expert.outline,
+                        ),
+                    expert.diagnosis === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { marginTop: 6 } },
+                          h('strong', null, `${t('exam.expertDiagnosis')}：`),
+                          expert.diagnosis,
+                        ),
+                    expert.practice === ''
+                      ? null
+                      : h(
+                          'p',
+                          { className: 'gk-kv', style: { marginTop: 6 } },
+                          h('strong', null, `${t('exam.expertPractice')}：`),
+                          expert.practice,
+                        ),
+                  ),
               question === undefined
                 ? null
                 : h(
@@ -3860,6 +4138,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                           busy ||
                           grading ||
                           gradingKind !== '' ||
+                          expertizingKind !== '' ||
                           String(form.examAnswers[spec.kind] ?? '').trim() === '',
                         onClick: () => gradeOne(spec.kind),
                       },
@@ -3870,10 +4149,25 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                       {
                         type: 'button',
                         className: 'gk-btn',
+                        disabled:
+                          busy ||
+                          grading ||
+                          gradingKind !== '' ||
+                          expertizingKind !== '',
+                        onClick: () => expertOne(spec.kind),
+                      },
+                      expertizingKind === spec.kind ? t('exam.expertizing') : t('exam.expertOne'),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gk-btn',
                         title: t('exam.logHint'),
                         disabled:
                           busy ||
                           graded === undefined ||
+                          expertizingKind !== '' ||
                           loggedKinds[spec.kind] === 'saving' ||
                           loggedKinds[spec.kind] === 'done' ||
                           String(form.examAnswers[spec.kind] ?? '').trim() === '',
@@ -3892,7 +4186,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             ? null
             : h(
                 'div',
-                { className: 'gk-note', style: { marginTop: 10 } },
+                { className: 'gk-note gk-exam-note', style: { marginTop: 10 } },
                 h(
                   'p',
                   { className: 'gk-label' },
@@ -3905,7 +4199,12 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                 ),
                 material.examGrade.overall === ''
                   ? null
-                  : h('p', { className: 'gk-kv' }, t('exam.gradeOverall', { text: material.examGrade.overall })),
+                  : h(
+                      'p',
+                      { className: 'gk-kv' },
+                      h('strong', null, `${t('exam.gradeOverallLabel')}：`),
+                      material.examGrade.overall,
+                    ),
               ),
           error === null ? null : h('p', { className: 'gk-error', role: 'alert' }, error),
           saveNote === null ? null : h('div', { className: 'gk-note' }, saveNote),

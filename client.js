@@ -63,14 +63,32 @@ window.__ModuleLoader__.load({
     }
     // Fallback for the grade panel when an older host sends no field list.
     const GRADE_FIELD_IDS = ['summary', 'why', 'keywords', 'quotes', 'thesis', 'points', 'evidence', 'methods', 'opening', 'closing', 'recall']
-    // The reading pane offers exactly two stacks: 宋体 (serif) and 黑体 (sans).
+    // The reading pane offers 宋体 (申论), 仿宋 (行测) and 黑体.
     const FONT_STACKS = {
       serif: "'Songti SC', 'SimSun', 'Noto Serif CJK SC', 'Source Han Serif SC', Georgia, serif",
+      fangsong: "'FangSong', 'FangSong_GB2312', 'STFangsong', '仿宋', 'Songti SC', serif",
       sans: "'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif",
     }
-    // Survives tab switches inside one page session; no storage needed.
+    // 申论试卷正文是宋体五号（10.5pt）；行测试卷正文一般是仿宋小四（12pt）。
+    const FONT_SIZES = {
+      wu: '10.5pt',
+      xiaosi: '12pt',
+      si: '14pt',
+      xiaosan: '15pt',
+      san: '16pt',
+    }
+    // 阅卷人/专家讲评/我的理解核对的正文大小。
+    const FEEDBACK_SIZES = {
+      small: '11px',
+      medium: '13px',
+      large: '15px',
+      xlarge: '17px',
+    }
+    // Survives tab switches inside one page session; the host stores the preference.
     let lastTab = 'today'
     let lastFont = 'serif'
+    let lastSize = 'wu'
+    let lastFeedbackSize = 'medium'
     // The 闭卷 draft for the card currently open, so collapsing the section does
     // not throw away what was typed.
     let reviewDraft = { cardId: '', text: '' }
@@ -429,6 +447,12 @@ window.__ModuleLoader__.load({
         'exam.expertizing': '专家讲评中…',
         'exam.graderTitle': '阅卷人批改',
         'exam.expertTitle': '专家讲评',
+        'exam.graderTab': '阅卷人',
+        'exam.expertTab': '专家讲评',
+        'exam.graderEmpty': '还没有阅卷人估分，点上面的「阅卷人批改」。',
+        'exam.expertEmpty': '还没有专家讲评，点上面的「专家讲评」。',
+        'exam.collapse': '收起',
+        'exam.expand': '展开',
         'exam.expertOverview': '考什么',
         'exam.expertPoints': '采分点',
         'exam.expertApproach': '怎么做',
@@ -454,7 +478,9 @@ window.__ModuleLoader__.load({
         'reading.title': '我的理解与结构',
         'reading.placeholder': '先写：这篇文章的主旨是什么？结构是总分总、并列还是递进？每一段在做什么？',
         'reading.review': 'AI 看我的理解',
-        'reading.reviewing': 'AI 核对着…',
+        'reading.reviewing': 'AI 处理中…',
+        'reading.processing': 'AI 处理中…',
+        'reading.processingHint': '正在看你的理解与结构，通常需要十几秒；请稍等。',
         'reading.required': '先写一点你的理解（至少 20 字），再让 AI 看。',
         'reading.verdict': '结论：{verdict}',
         'reading.hits': '写对的',
@@ -577,8 +603,23 @@ window.__ModuleLoader__.load({
         'mat.textHidden': '原文已隐藏 · 再点「原文」显示',
         'mat.textHintHide': '隐藏左边原文（两列布局不变）',
         'mat.textHintShow': '显示左边原文',
-        'mat.fontSerif': '宋体',
-        'mat.fontSans': '黑体',
+        'mat.displayTitle': '阅读显示',
+        'mat.fontSize': '字号',
+        'mat.fontSerif': '宋体（申论试卷）',
+        'mat.fontFangsong': '仿宋（行测试卷）',
+        'mat.fontSans': '黑体（标题 / 强调）',
+        'mat.fontSizeWu': '五号 · 10.5pt（申论试卷）',
+        'mat.fontSizeXiaosi': '小四 · 12pt（行测试卷）',
+        'mat.fontSizeSi': '四号 · 14pt',
+        'mat.fontSizeXiaosan': '小三 · 15pt',
+        'mat.fontSizeSan': '三号 · 16pt',
+        'mat.displayHint': '申论试卷正文：宋体五号（10.5pt）；行测试卷正文：仿宋小四（12pt）。素材页默认按申论设置。',
+        'mat.feedbackSize': '拆解字号',
+        'mat.feedbackSmall': '小 · 11px',
+        'mat.feedbackMedium': '标准 · 13px',
+        'mat.feedbackLarge': '大 · 15px',
+        'mat.feedbackXlarge': '特大 · 17px',
+        'mat.feedbackHint': '阅卷人批改、专家讲评和「我的理解」核对的正文大小。',
         'mat.paperNone': '未标注',
         'mat.xingce': '行测',
         'mat.shenlun': '申论',
@@ -1048,6 +1089,12 @@ window.__ModuleLoader__.load({
         'exam.expertizing': 'Preparing review…',
         'exam.graderTitle': 'Grader',
         'exam.expertTitle': 'Expert review',
+        'exam.graderTab': 'Grader',
+        'exam.expertTab': 'Expert review',
+        'exam.graderEmpty': 'No grader result yet — use 「阅卷人批改」 above.',
+        'exam.expertEmpty': 'No expert review yet — use 「专家讲评」 above.',
+        'exam.collapse': 'Collapse',
+        'exam.expand': 'Expand',
         'exam.expertOverview': 'What it tests',
         'exam.expertPoints': 'Scoring points',
         'exam.expertApproach': 'How to approach',
@@ -1073,7 +1120,9 @@ window.__ModuleLoader__.load({
         'reading.title': 'My reading and structure',
         'reading.placeholder': 'First: what is the main point? Is the structure overall-to-parts, parallel, or progressive? What does each part do?',
         'reading.review': 'Have the model check my reading',
-        'reading.reviewing': 'Checking…',
+        'reading.reviewing': 'Working…',
+        'reading.processing': 'AI is processing…',
+        'reading.processingHint': 'Reading your summary and structure; this usually takes a few seconds.',
         'reading.required': 'Write at least 20 characters of your reading first.',
         'reading.verdict': 'Verdict: {verdict}',
         'reading.hits': 'Got right',
@@ -1196,8 +1245,23 @@ window.__ModuleLoader__.load({
         'mat.textHidden': 'Article hidden · click 「原文」 to show it',
         'mat.textHintHide': 'Hide the article on the left (the two columns stay)',
         'mat.textHintShow': 'Show the article on the left',
-        'mat.fontSerif': 'Serif',
-        'mat.fontSans': 'Sans',
+        'mat.displayTitle': 'Reading display',
+        'mat.fontSize': 'Font size',
+        'mat.fontSerif': 'Songti (申论 paper)',
+        'mat.fontFangsong': 'Fangsong (行测 paper)',
+        'mat.fontSans': 'Heiti (headings / emphasis)',
+        'mat.fontSizeWu': 'Size 5 · 10.5pt (申论 paper)',
+        'mat.fontSizeXiaosi': 'Size 4 (small) · 12pt (行测 paper)',
+        'mat.fontSizeSi': 'Size 4 · 14pt',
+        'mat.fontSizeXiaosan': 'Size 3 (small) · 15pt',
+        'mat.fontSizeSan': 'Size 3 · 16pt',
+        'mat.displayHint': '申论 body text: Songti 10.5pt; 行测 body text: Fangsong 12pt. The article page defaults to 申论.',
+        'mat.feedbackSize': 'Feedback text size',
+        'mat.feedbackSmall': 'Small · 11px',
+        'mat.feedbackMedium': 'Standard · 13px',
+        'mat.feedbackLarge': 'Large · 15px',
+        'mat.feedbackXlarge': 'Extra large · 17px',
+        'mat.feedbackHint': 'Text size for grader comments, expert review, and the reading review.',
         'mat.paperNone': 'untagged',
         'mat.xingce': 'Aptitude',
         'mat.shenlun': 'Essay paper',
@@ -1399,6 +1463,10 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
 /* 阅卷人 / 专家讲评：分项标题和关键字加粗。 */
 .gk-exam-note .gk-label { font-weight: 600; }
 .gk-exam-note strong { font-weight: 600; }
+.gk-note.gk-exam-note { font-size: var(--gk-feedback-size, 13px); }
+.gk-exam-note .gk-label,
+.gk-exam-note .gk-kv,
+.gk-exam-note .gk-hint { font-size: var(--gk-feedback-size, 13px); }
 /* AI grading: one summary strip above the split, one note under each field. */
 .gk-ai-grade {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
@@ -3355,7 +3423,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         ),
       )
     }
-    function ArticleEditor({ material, text, truncated, frameworks, topics, grade, fields, modules, explain, initialOpen, onDone, onClose, onReload, t }) {
+    function ArticleEditor({ material, text, truncated, frameworks, topics, grade, fields, modules, display, explain, initialOpen, onDone, onClose, onReload, t }) {
       const [form, setForm] = React.useState({
         title: material.title || material.name,
         source: material.source || '',
@@ -3389,19 +3457,53 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       const [gradingKind, setGradingKind] = React.useState('')
       const [expertizingKind, setExpertizingKind] = React.useState('')
       const [speakingKind, setSpeakingKind] = React.useState('')
+      const [activeRole, setActiveRole] = React.useState({})
+      const [feedbackCollapsed, setFeedbackCollapsed] = React.useState({})
       const [loggedKinds, setLoggedKinds] = React.useState({})
       const [examGenerating, setExamGenerating] = React.useState(false)
       const [readingReviewing, setReadingReviewing] = React.useState(false)
-      const [readingCollapsed, setReadingCollapsed] = React.useState(false)
+      const [readingCollapsed, setReadingCollapsed] = React.useState(material.readingReviewCollapsed !== false)
+      const [readingError, setReadingError] = React.useState(null)
       const [showSettings, setShowSettings] = React.useState(false)
-      const [font, setFont] = React.useState(lastFont)
+      const [font, setFont] = React.useState(display?.font ?? lastFont)
+      const [fontSize, setFontSize] = React.useState(display?.size ?? lastSize)
+      const [feedbackSize, setFeedbackSize] = React.useState(display?.feedbackSize ?? lastFeedbackSize)
+      const [displaySaving, setDisplaySaving] = React.useState(false)
 
       /** 原文: show/hide the article inside the fixed left column. */
       const toggleText = () => setOpen((value) => !value)
 
-      const pickFont = (value) => {
-        lastFont = value
-        setFont(value)
+      const pickDisplay = async (nextFont, nextSize, nextFeedbackSize) => {
+        const previousFont = font
+        const previousSize = fontSize
+        const previousFeedbackSize = feedbackSize
+        setFont(nextFont)
+        setFontSize(nextSize)
+        setFeedbackSize(nextFeedbackSize)
+        lastFont = nextFont
+        lastSize = nextSize
+        lastFeedbackSize = nextFeedbackSize
+        setDisplaySaving(true)
+        setError(null)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'display.save',
+            font: nextFont,
+            size: nextSize,
+            feedbackSize: nextFeedbackSize,
+          })
+          onDone(payload.state)
+        } catch (caught) {
+          setFont(previousFont)
+          setFontSize(previousSize)
+          setFeedbackSize(previousFeedbackSize)
+          lastFont = previousFont
+          lastSize = previousSize
+          lastFeedbackSize = previousFeedbackSize
+          setError(caught.code === 'network' ? t('error.network') : t('errorSave'))
+        } finally {
+          setDisplaySaving(false)
+        }
       }
 
       const startDrag = (event) => {
@@ -3525,8 +3627,13 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
       }
 
       const reviewReading = async () => {
-        setReadingReviewing(true)
+        setReadingError(null)
         setError(null)
+        if (form.reading.trim().length < 20) {
+          setReadingError(t('reading.required'))
+          return
+        }
+        setReadingReviewing(true)
         try {
           const payload = await call('POST', `${API}/action`, {
             type: 'reading.review',
@@ -3537,7 +3644,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           setReadingCollapsed(false)
         } catch (caught) {
           const code = caught.code ?? ''
-          setError(
+          setReadingError(
             code === 'reading-required'
               ? t('reading.required')
               : code === 'model-not-configured'
@@ -3546,6 +3653,23 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
           )
         } finally {
           setReadingReviewing(false)
+        }
+      }
+
+      /** 收起/展开理解核对结果，状态记在宿主数据里。 */
+      const toggleReadingCollapsed = async (next) => {
+        setReadingError(null)
+        setReadingCollapsed(next)
+        try {
+          const payload = await call('POST', `${API}/action`, {
+            type: 'reading.collapse',
+            materialId: material.id,
+            collapsed: next,
+          })
+          onDone(payload.state)
+        } catch {
+          setReadingCollapsed(!next)
+          setReadingError(t('errorSave'))
         }
       }
 
@@ -3572,6 +3696,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             answers: form.examAnswers,
           })
           onDone(payload.state)
+          setActiveRole({})
+          setFeedbackCollapsed({})
         } catch (caught) {
           gradeError(caught)
         } finally {
@@ -3590,6 +3716,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             kind,
           })
           onDone(payload.state)
+          setActiveRole((current) => ({ ...current, [kind]: 'grader' }))
+          setFeedbackCollapsed((current) => ({ ...current, [kind]: false }))
         } catch (caught) {
           gradeError(caught)
         } finally {
@@ -3609,6 +3737,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
             kind,
           })
           onDone(payload.state)
+          setActiveRole((current) => ({ ...current, [kind]: 'expert' }))
+          setFeedbackCollapsed((current) => ({ ...current, [kind]: false }))
         } catch (caught) {
           const code = caught.code ?? ''
           setError(
@@ -3734,266 +3864,121 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
         return saved.queued ? t('mat.savedQueued') : t('mat.savedAlready')
       })()
 
-      return h(
-        'div',
-        { className: 'gk-card', style: { marginBottom: 12 } },
-        h(
+      /** 一张批改卡：阅卷人 / 专家两个页签；按钮在上面，结果在下面。 */
+      const renderFeedbackCard = (spec, question, graded, expert) => {
+        if (question === undefined || (graded === undefined && expert === undefined)) return null
+        const active = activeRole[spec.kind] ?? (graded !== undefined ? 'grader' : 'expert')
+        const collapsed = feedbackCollapsed[spec.kind] === true
+        const selectRole = (role) => {
+          setActiveRole((current) => ({ ...current, [spec.kind]: role }))
+          setFeedbackCollapsed((current) => ({ ...current, [spec.kind]: false }))
+        }
+        const tab = (role, label) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              role: 'tab',
+              'aria-selected': active === role,
+              onClick: () => selectRole(role),
+              style: {
+                border: 0,
+                cursor: 'pointer',
+                font: 'inherit',
+                fontSize: 12,
+                padding: '2px 10px',
+                borderRadius: 6,
+                background: active === role ? 'var(--dsw-alias-bg-base)' : 'transparent',
+                color: active === role ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
+                fontWeight: active === role ? 600 : 400,
+              },
+            },
+            label,
+          )
+        const graderLabel =
+          graded === undefined
+            ? t('exam.graderTab')
+            : `${t('exam.graderTab')} · ${t('exam.gradeScore', { score: graded.score, total: spec.score })}`
+        return h(
           'div',
-          { className: 'gk-row', style: { flexWrap: 'wrap' } },
+          { className: 'gk-note gk-exam-note', style: { margin: '8px 0' } },
           h(
             'div',
-            { className: 'gk-main' },
-            h('h2', { className: 'gk-h' }, material.name),
-            h('p', { className: 'gk-meta' },
-              `${t('mat.chars', { n: material.chars })}` +
-                (material.pages ? ` · ${t('mat.pages', { n: material.pages })}` : '')),
-            warningOf(material, t) === null
-              ? null
-              : h('p', { className: 'gk-hint', style: { color: 'var(--dsw-alias-state-error-primary)' } }, warningOf(material, t)),
-          ),
-          h(
-            'button',
-            { type: 'button', className: 'gk-btn', disabled: busy, onClick: refresh },
-            t('mat.refresh'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'gk-btn',
-              onClick: toggleText,
-              'aria-pressed': open,
-              title: open ? t('mat.textHintHide') : t('mat.textHintShow'),
-            },
-            t('mat.text'),
-          ),
-          h('button', { type: 'button', className: 'gk-btn gk-btn--solid', disabled: busy, onClick: save }, t('mat.saveOutline')),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'gk-btn',
-              disabled: busy || grading || gradingKind !== '' || expertizingKind !== '',
-              onClick: gradeExam,
-            },
-            grading ? t('exam.grading') : t('exam.grade'),
-          ),
-          // 拆解小类和批改设置合成一个「设置」：都是"这一页怎么记"的配置。
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'gk-btn gk-btn--dark',
-              'aria-expanded': showSettings,
-              onClick: () => setShowSettings((value) => !value),
-            },
-            t('cfg.open'),
-          ),
-          // 收起钉在行尾：按钮多的时候它会换行，掉到第二行容易找不着。
-          h('button', { type: 'button', className: 'gk-btn gk-btn--ghost', style: { marginLeft: 'auto' }, disabled: busy, onClick: saveAndClose }, t('mat.closeEditor')),
-        ),
-        // 拆解已改成真题五类；「设置」现在只剩批改/模型配置。
-        showSettings
-          ? h(
-              'div',
-              { className: 'gk-panel' },
-              h(GradeConfig, { grade, fields, onDone, t }),
-            )
-          : null,
-        h(
-          'div',
-          { className: 'gk-split' },
-          // The two columns are always there; 原文 only shows/hides the text
-          // inside the left one, so the layout never jumps.
-          h(
-            'div',
-            { className: 'gk-split-left', style: { flex: `0 0 ${leftWidth}%`, width: `${leftWidth}%` } },
+            { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
             h(
               'div',
-              { className: 'gk-actions', style: { marginTop: 0, marginBottom: 10 } },
-              h('span', { className: 'gk-kv' }, t('mat.font')),
-              [
-                ['serif', 'mat.fontSerif'],
-                ['sans', 'mat.fontSans'],
-              ].map(([value, key]) =>
-                h(
-                  'button',
-                  {
-                    key: value,
-                    type: 'button',
-                    className: 'gk-btn',
-                    'aria-pressed': font === value,
-                    style: font === value ? { background: 'var(--dsw-alias-bg-layer-2)' } : undefined,
-                    onClick: () => pickFont(value),
-                  },
-                  t(key),
-                ),
-              ),
+              {
+                role: 'tablist',
+                style: {
+                  display: 'inline-flex',
+                  gap: 2,
+                  padding: 2,
+                  borderRadius: 8,
+                  background: 'var(--dsw-alias-bg-layer-2)',
+                },
+              },
+              tab('grader', graderLabel),
+              tab('expert', t('exam.expertTab')),
             ),
-            open
-              ? h(
-                  'div',
-                  {
-                    className: 'gk-article',
-                    style: { fontFamily: FONT_STACKS[font] ?? FONT_STACKS.serif },
-                  },
-                  text === '' ? t('mat.loading') : articleLinesOf(text),
-                )
-              : h('p', { className: 'gk-kv', style: { margin: '6px 0 0' } }, t('mat.textHidden')),
-            open && truncated ? h('p', { className: 'gk-kv' }, t('mat.truncated')) : null,
-          ),
-          h('div', { className: 'gk-split-handle', onMouseDown: startDrag, title: '拖动调宽' }),
-          h(
-            'div',
-            { className: 'gk-panel gk-split-right' },
-          h(
-            'label',
-            { className: 'gk-field', style: { display: 'inline-block', width: '48%', marginRight: '4%' } },
-              
-            h('span', { className: 'gk-label' }, t('mat.topic')),
-            h(
-              'select',
-              { className: 'gk-select', value: form.topic, onChange: (event) => set('topic')(event.target.value) },
-              h('option', { value: '' }, '—'),
-              (topics ?? []).map((topic) => h('option', { key: topic, value: topic }, topic)),
-            ),
-          ),
-          // 六大块的第 1 块：先写自己的理解与结构，再让 AI 核对。
-          h(
-            'div',
-            { className: 'gk-panel', style: { marginTop: 12 } },
-            h('p', { className: 'gk-label' }, t('reading.title')),
-            h('textarea', {
-              className: 'gk-area',
-              rows: 4,
-              value: form.reading,
-              placeholder: t('reading.placeholder'),
-              onChange: (event) => setForm((current) => ({ ...current, reading: event.target.value })),
-            }),
             h(
               'div',
-              { className: 'gk-actions' },
+              { style: { marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              active === 'grader' && graded !== undefined
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gk-btn',
+                      title: t('exam.logHint'),
+                      disabled:
+                        busy ||
+                        expertizingKind !== '' ||
+                        loggedKinds[spec.kind] === 'saving' ||
+                        loggedKinds[spec.kind] === 'done' ||
+                        String(form.examAnswers[spec.kind] ?? '').trim() === '',
+                      onClick: () => logExamToErrors(spec, question),
+                    },
+                    loggedKinds[spec.kind] === 'done'
+                      ? t('exam.logged')
+                      : loggedKinds[spec.kind] === 'saving'
+                        ? t('saving')
+                        : t('exam.logToErrors'),
+                  )
+                : null,
+              active === 'expert' && expert !== undefined
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gk-btn',
+                      onClick: () => speakExpert(spec.kind, expert),
+                    },
+                    speakingKind === spec.kind ? t('exam.expertStop') : t('exam.expertRead'),
+                  )
+                : null,
               h(
                 'button',
-                { type: 'button', className: 'gk-btn', disabled: busy || readingReviewing, onClick: reviewReading },
-                readingReviewing ? t('reading.reviewing') : t('reading.review'),
+                {
+                  type: 'button',
+                  className: 'gk-btn',
+                  onClick: () =>
+                    setFeedbackCollapsed((current) => ({
+                      ...current,
+                      [spec.kind]: !current[spec.kind],
+                    })),
+                },
+                collapsed ? t('exam.expand') : t('exam.collapse'),
               ),
             ),
-            material.readingReview === null || material.readingReview === undefined
-              ? null
-              : h(
-                  'div',
-                  { style: { marginTop: 8 } },
-                  h(
-                    'div',
-                    { className: 'gk-actions', style: { marginTop: 0 } },
-                    h('span', { className: 'gk-label', style: { margin: 0 } }, t('reading.record')),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'gk-btn',
-                        onClick: () => setReadingCollapsed((value) => !value),
-                      },
-                      readingCollapsed ? t('reading.expand') : t('reading.collapse'),
-                    ),
-                  ),
-                  readingCollapsed
-                    ? null
-                    : h(
-                        'div',
-                        { className: 'gk-note', style: { marginTop: 6 } },
-                        h('p', { className: 'gk-label' }, t('reading.verdict', { verdict: material.readingReview.verdict })),
-                        (material.readingReview.hits ?? []).length === 0
-                          ? null
-                          : h('p', { className: 'gk-kv' }, `${t('reading.hits')}：${material.readingReview.hits.join('；')}`),
-                        (material.readingReview.misses ?? []).length === 0
-                          ? null
-                          : h(
-                              'p',
-                              { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
-                              `${t('reading.misses')}：${material.readingReview.misses.join('；')}`,
-                            ),
-                        material.readingReview.corrected === ''
-                          ? null
-                          : h(
-                              'p',
-                              { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
-                              `${t('reading.corrected')}：\n${material.readingReview.corrected}`,
-                            ),
-                      ),
-                ),
           ),
-          // 拆解主体：AI 按真卷的 5 种作答要求出题，每类一个作答框。
-          h(
-            'div',
-            { className: 'gk-actions', style: { marginTop: 12 } },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'gk-btn gk-btn--solid',
-                disabled: busy || examGenerating,
-                onClick: generateExam,
-              },
-              examGenerating
-                ? t('exam.generating')
-                : material.exam
-                  ? t('exam.regenerate')
-                  : t('exam.generate'),
-            ),
-            material.exam?.model ? h('span', { className: 'gk-kv' }, material.exam.model) : null,
-          ),
-          material.exam
+          collapsed
             ? null
-            : h('p', { className: 'gk-kv', style: { margin: '4px 0 8px' } }, t('exam.hint')),
-          EXAM_KINDS.map((spec) => {
-            const question = (material.exam?.questions ?? []).find((item) => item.kind === spec.kind)
-            const graded = material.examGrade?.items?.[spec.kind]
-            const expert = material.examExpert?.items?.[spec.kind]
-            return h(
-              'div',
-              { key: spec.kind, className: 'gk-panel', style: { marginTop: 10 } },
-              h('p', { className: 'gk-label' }, `${t(spec.label)} · ${spec.score} 分 · ${spec.chars} 字`),
-              question === undefined
-                ? h('p', { className: 'gk-hint' }, t('exam.notGenerated'))
+            : active === 'grader'
+              ? graded === undefined
+                ? h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('exam.graderEmpty'))
                 : h(
                     'div',
-                    null,
-                    h(
-                      'p',
-                      { className: 'gk-item-stem', style: { margin: '4px 0 6px', WebkitLineClamp: 0 } },
-                      question.stem,
-                    ),
-                    (question.requirements ?? []).length === 0
-                      ? null
-                      : h(
-                          'ol',
-                          { className: 'gk-points', style: { margin: '0 0 8px', paddingLeft: 20 } },
-                          question.requirements.map((line, index) => h('li', { key: index }, line)),
-                        ),
-                  ),
-              h('textarea', {
-                className: 'gk-area',
-                rows: 5,
-                value: form.examAnswers[spec.kind] ?? '',
-                placeholder: t('exam.answerPlaceholder'),
-                onChange: (event) =>
-                  setForm((current) => ({
-                    ...current,
-                    examAnswers: { ...current.examAnswers, [spec.kind]: event.target.value },
-                  })),
-              }),
-              graded === undefined
-                ? null
-                : h(
-                    'div',
-                    { className: 'gk-note gk-exam-note', style: { margin: '8px 0' } },
-                    h(
-                      'p',
-                      { className: 'gk-label' },
-                      `${t('exam.graderTitle')} · ${t('exam.gradeScore', { score: graded.score, total: spec.score })}`,
-                    ),
+                    { style: { marginTop: 6 } },
                     (graded.hits ?? []).length === 0
                       ? null
                       : h(
@@ -4026,31 +4011,17 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                           h('strong', null, `${t('exam.gradeFixLabel')}：`),
                           graded.fix,
                         ),
-                  ),
-              expert === undefined
-                ? null
+                  )
+              : expert === undefined
+                ? h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('exam.expertEmpty'))
                 : h(
                     'div',
-                    { className: 'gk-note gk-exam-note', style: { margin: '8px 0' } },
-                    h(
-                      'div',
-                      { className: 'gk-actions', style: { marginTop: 0 } },
-                      h('span', { className: 'gk-label', style: { margin: 0 } }, t('exam.expertTitle')),
-                      h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: 'gk-btn',
-                          onClick: () => speakExpert(spec.kind, expert),
-                        },
-                        speakingKind === spec.kind ? t('exam.expertStop') : t('exam.expertRead'),
-                      ),
-                    ),
+                    { style: { marginTop: 6 } },
                     expert.overview === ''
                       ? null
                       : h(
                           'p',
-                          { className: 'gk-kv', style: { marginTop: 6 } },
+                          { className: 'gk-kv' },
                           h('strong', null, `${t('exam.expertOverview')}：`),
                           expert.overview,
                         ),
@@ -4124,6 +4095,314 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                           expert.practice,
                         ),
                   ),
+        )
+      }
+
+      return h(
+        'div',
+        { className: 'gk-card', style: { marginBottom: 12, '--gk-feedback-size': FEEDBACK_SIZES[feedbackSize] ?? FEEDBACK_SIZES.medium } },
+        h(
+          'div',
+          { className: 'gk-row', style: { flexWrap: 'wrap' } },
+          h(
+            'div',
+            { className: 'gk-main' },
+            h('h2', { className: 'gk-h' }, material.name),
+            h('p', { className: 'gk-meta' },
+              `${t('mat.chars', { n: material.chars })}` +
+                (material.pages ? ` · ${t('mat.pages', { n: material.pages })}` : '')),
+            warningOf(material, t) === null
+              ? null
+              : h('p', { className: 'gk-hint', style: { color: 'var(--dsw-alias-state-error-primary)' } }, warningOf(material, t)),
+          ),
+          h('button', { type: 'button', className: 'gk-btn', disabled: busy, onClick: refresh }, t('mat.refresh')),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gk-btn',
+              onClick: toggleText,
+              'aria-pressed': open,
+              title: open ? t('mat.textHintHide') : t('mat.textHintShow'),
+            },
+            t('mat.text'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gk-btn gk-btn--solid',
+              disabled: busy || examGenerating,
+              onClick: generateExam,
+            },
+            examGenerating
+              ? t('exam.generating')
+              : material.exam
+                ? t('exam.regenerate')
+                : t('exam.generate'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gk-btn',
+              disabled: busy || examGenerating || grading || gradingKind !== '' || expertizingKind !== '',
+              onClick: gradeExam,
+            },
+            grading ? t('exam.grading') : t('exam.grade'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gk-btn gk-btn--dark',
+              'aria-expanded': showSettings,
+              onClick: () => setShowSettings((value) => !value),
+            },
+            t('cfg.open'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gk-btn gk-btn--solid',
+              style: { marginLeft: 'auto' },
+              disabled: busy,
+              onClick: save,
+            },
+            t('mat.saveOutline'),
+          ),
+          h(
+            'button',
+            { type: 'button', className: 'gk-btn gk-btn--ghost', disabled: busy, onClick: saveAndClose },
+            t('mat.closeEditor'),
+          ),
+        ),
+        // 设置：阅读显示（字体/字号）走宿主设置，和模型批改分开。
+        showSettings
+          ? h(
+              'div',
+              { className: 'gk-panel' },
+              h('p', { className: 'gk-h', style: { marginTop: 12 } }, t('mat.displayTitle')),
+              h(
+                'label',
+                { className: 'gk-field' },
+                h('span', { className: 'gk-label' }, t('mat.font')),
+                h(
+                  'select',
+                  {
+                    className: 'gk-select',
+                    value: font,
+                    disabled: displaySaving,
+                    onChange: (event) => pickDisplay(event.target.value, fontSize, feedbackSize),
+                  },
+                  h('option', { value: 'serif' }, t('mat.fontSerif')),
+                  h('option', { value: 'fangsong' }, t('mat.fontFangsong')),
+                  h('option', { value: 'sans' }, t('mat.fontSans')),
+                ),
+              ),
+              h(
+                'label',
+                { className: 'gk-field' },
+                h('span', { className: 'gk-label' }, t('mat.fontSize')),
+                h(
+                  'select',
+                  {
+                    className: 'gk-select',
+                    value: fontSize,
+                    disabled: displaySaving,
+                    onChange: (event) => pickDisplay(font, event.target.value, feedbackSize),
+                  },
+                  h('option', { value: 'wu' }, t('mat.fontSizeWu')),
+                  h('option', { value: 'xiaosi' }, t('mat.fontSizeXiaosi')),
+                  h('option', { value: 'si' }, t('mat.fontSizeSi')),
+                  h('option', { value: 'xiaosan' }, t('mat.fontSizeXiaosan')),
+                  h('option', { value: 'san' }, t('mat.fontSizeSan')),
+                ),
+              ),
+              h(
+                'label',
+                { className: 'gk-field' },
+                h('span', { className: 'gk-label' }, t('mat.feedbackSize')),
+                h(
+                  'select',
+                  {
+                    className: 'gk-select',
+                    value: feedbackSize,
+                    disabled: displaySaving,
+                    onChange: (event) => pickDisplay(font, fontSize, event.target.value),
+                  },
+                  h('option', { value: 'small' }, t('mat.feedbackSmall')),
+                  h('option', { value: 'medium' }, t('mat.feedbackMedium')),
+                  h('option', { value: 'large' }, t('mat.feedbackLarge')),
+                  h('option', { value: 'xlarge' }, t('mat.feedbackXlarge')),
+                ),
+              ),
+              h('p', { className: 'gk-kv', style: { marginTop: 6 } }, t('mat.displayHint')),
+              h('p', { className: 'gk-kv', style: { marginTop: 4 } }, t('mat.feedbackHint')),
+              h(GradeConfig, { grade, fields, onDone, t }),
+            )
+          : null,
+        h(
+          'div',
+          { className: 'gk-split' },
+          // The two columns are always there; 原文 only shows/hides the text
+          // inside the left one, so the layout never jumps.
+          h(
+            'div',
+            { className: 'gk-split-left', style: { flex: `0 0 ${leftWidth}%`, width: `${leftWidth}%` } },
+            open
+              ? h(
+                  'div',
+                  {
+                    className: 'gk-article',
+                    style: {
+                      fontFamily: FONT_STACKS[font] ?? FONT_STACKS.serif,
+                      fontSize: FONT_SIZES[fontSize] ?? FONT_SIZES.wu,
+                    },
+                  },
+                  text === '' ? t('mat.loading') : articleLinesOf(text),
+                )
+              : h('p', { className: 'gk-kv', style: { margin: '6px 0 0' } }, t('mat.textHidden')),
+            open && truncated ? h('p', { className: 'gk-kv' }, t('mat.truncated')) : null,
+          ),
+          h('div', { className: 'gk-split-handle', onMouseDown: startDrag, title: '拖动调宽' }),
+          h(
+            'div',
+            { className: 'gk-panel gk-split-right' },
+          h(
+            'label',
+            { className: 'gk-field', style: { display: 'inline-block', width: '48%', marginRight: '4%' } },
+              
+            h('span', { className: 'gk-label' }, t('mat.topic')),
+            h(
+              'select',
+              { className: 'gk-select', value: form.topic, onChange: (event) => set('topic')(event.target.value) },
+              h('option', { value: '' }, '—'),
+              (topics ?? []).map((topic) => h('option', { key: topic, value: topic }, topic)),
+            ),
+          ),
+          // 六大块的第 1 块：先写自己的理解与结构，再让 AI 核对。
+          h(
+            'div',
+            { className: 'gk-panel', style: { marginTop: 12 } },
+            h('p', { className: 'gk-label' }, t('reading.title')),
+            h('textarea', {
+              className: 'gk-area',
+              rows: 4,
+              value: form.reading,
+              placeholder: t('reading.placeholder'),
+              onChange: (event) => setForm((current) => ({ ...current, reading: event.target.value })),
+            }),
+            h(
+              'div',
+              { className: 'gk-actions' },
+              h(
+                'button',
+                { type: 'button', className: 'gk-btn', disabled: busy || readingReviewing, onClick: reviewReading },
+                readingReviewing ? t('reading.reviewing') : t('reading.review'),
+              ),
+            ),
+            readingReviewing
+              ? h(
+                  'div',
+                  { className: 'gk-note', style: { marginTop: 8 } },
+                  h('p', { className: 'gk-label' }, t('reading.processing')),
+                  h('p', { className: 'gk-kv' }, t('reading.processingHint')),
+                )
+              : null,
+            readingError === null
+              ? null
+              : h('p', { className: 'gk-error', role: 'alert', style: { marginTop: 8 } }, readingError),
+            material.readingReview === null || material.readingReview === undefined
+              ? null
+              : h(
+                  'div',
+                  { style: { marginTop: 8 } },
+                  h(
+                    'div',
+                    { className: 'gk-actions', style: { marginTop: 0 } },
+                    h('span', { className: 'gk-label', style: { margin: 0 } }, t('reading.record')),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gk-btn',
+                        onClick: () => toggleReadingCollapsed(!readingCollapsed),
+                      },
+                      readingCollapsed ? t('reading.expand') : t('reading.collapse'),
+                    ),
+                  ),
+                  readingCollapsed
+                    ? null
+                    : h(
+                        'div',
+                        { className: 'gk-note gk-exam-note', style: { marginTop: 6 } },
+                        h('p', { className: 'gk-label' }, t('reading.verdict', { verdict: material.readingReview.verdict })),
+                        (material.readingReview.hits ?? []).length === 0
+                          ? null
+                          : h('p', { className: 'gk-kv' }, `${t('reading.hits')}：${material.readingReview.hits.join('；')}`),
+                        (material.readingReview.misses ?? []).length === 0
+                          ? null
+                          : h(
+                              'p',
+                              { className: 'gk-kv', style: { color: 'var(--dsw-alias-state-error-primary)' } },
+                              `${t('reading.misses')}：${material.readingReview.misses.join('；')}`,
+                            ),
+                        material.readingReview.corrected === ''
+                          ? null
+                          : h(
+                              'p',
+                              { className: 'gk-kv', style: { whiteSpace: 'pre-wrap', marginTop: 6 } },
+                              `${t('reading.corrected')}：\n${material.readingReview.corrected}`,
+                            ),
+                      ),
+                ),
+          ),
+          // 拆解主体：AI 按真卷的 5 种作答要求出题，每类一个作答框。
+          material.exam?.model
+            ? h('p', { className: 'gk-kv', style: { margin: '4px 0 8px' } }, material.exam.model)
+            : null,
+          material.exam
+            ? null
+            : h('p', { className: 'gk-kv', style: { margin: '4px 0 8px' } }, t('exam.hint')),
+          EXAM_KINDS.map((spec) => {
+            const question = (material.exam?.questions ?? []).find((item) => item.kind === spec.kind)
+            const graded = material.examGrade?.items?.[spec.kind]
+            const expert = material.examExpert?.items?.[spec.kind]
+            return h(
+              'div',
+              { key: spec.kind, className: 'gk-panel', style: { marginTop: 10 } },
+              h('p', { className: 'gk-label' }, `${t(spec.label)} · ${spec.score} 分 · ${spec.chars} 字`),
+              question === undefined
+                ? h('p', { className: 'gk-hint' }, t('exam.notGenerated'))
+                : h(
+                    'div',
+                    null,
+                    h(
+                      'p',
+                      { className: 'gk-item-stem', style: { margin: '4px 0 6px', WebkitLineClamp: 0 } },
+                      question.stem,
+                    ),
+                    (question.requirements ?? []).length === 0
+                      ? null
+                      : h(
+                          'ol',
+                          { className: 'gk-points', style: { margin: '0 0 8px', paddingLeft: 20 } },
+                          question.requirements.map((line, index) => h('li', { key: index }, line)),
+                        ),
+                  ),
+              h('textarea', {
+                className: 'gk-area',
+                rows: 5,
+                value: form.examAnswers[spec.kind] ?? '',
+                placeholder: t('exam.answerPlaceholder'),
+                onChange: (event) =>
+                  setForm((current) => ({
+                    ...current,
+                    examAnswers: { ...current.examAnswers, [spec.kind]: event.target.value },
+                  })),
+              }),
               question === undefined
                 ? null
                 : h(
@@ -4158,28 +4437,8 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                       },
                       expertizingKind === spec.kind ? t('exam.expertizing') : t('exam.expertOne'),
                     ),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'gk-btn',
-                        title: t('exam.logHint'),
-                        disabled:
-                          busy ||
-                          graded === undefined ||
-                          expertizingKind !== '' ||
-                          loggedKinds[spec.kind] === 'saving' ||
-                          loggedKinds[spec.kind] === 'done' ||
-                          String(form.examAnswers[spec.kind] ?? '').trim() === '',
-                        onClick: () => logExamToErrors(spec, question),
-                      },
-                      loggedKinds[spec.kind] === 'done'
-                        ? t('exam.logged')
-                        : loggedKinds[spec.kind] === 'saving'
-                          ? t('saving')
-                          : t('exam.logToErrors'),
-                    ),
                   ),
+              renderFeedbackCard(spec, question, graded, expert),
             )
           }),
           material.examGrade === null || material.examGrade === undefined
@@ -5147,6 +5406,7 @@ html[data-platform='darwin'] .gk-head { padding-top: calc(26px + var(--dsh-frame
                   grade: state.grade,
                   fields: state.fields,
                   modules: state.modules,
+                  display: state.display,
                   explain: detail.explain ?? null,
                   onDone,
                   onClose: closeEditor,

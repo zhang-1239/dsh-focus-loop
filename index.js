@@ -1220,6 +1220,19 @@ export function apply(ctx, config) {
     return list.length > 0 ? [...new Set(list)] : [...TOPICS]
   }
 
+  /** 素材阅读版式：申论试卷正文默认宋体五号；行测试卷可用仿宋小四。 */
+  const DISPLAY_FONTS = ['serif', 'fangsong', 'sans']
+  const DISPLAY_SIZES = ['wu', 'xiaosi', 'si', 'xiaosan', 'san']
+  const FEEDBACK_SIZES = ['small', 'medium', 'large', 'xlarge']
+  const normalizeDisplay = (value) => {
+    const raw = value !== null && typeof value === 'object' ? value : {}
+    return {
+      font: DISPLAY_FONTS.includes(raw.font) ? raw.font : 'serif',
+      size: DISPLAY_SIZES.includes(raw.size) ? raw.size : 'wu',
+      feedbackSize: FEEDBACK_SIZES.includes(raw.feedbackSize) ? raw.feedbackSize : 'medium',
+    }
+  }
+
   /** 元 per million tokens; 0 means "do not estimate money". */
   const normalizePricing = (value) => ({
     inputPerM: Math.max(0, Number(value?.inputPerM) || 0),
@@ -1253,6 +1266,7 @@ export function apply(ctx, config) {
       return {
         grade: normalizeGrade(parsed?.grade, fields.map((field) => field.id)),
         topics: normalizeTopics(parsed?.topics),
+        display: normalizeDisplay(parsed?.display),
         fields,
       }
     } catch {
@@ -1260,6 +1274,7 @@ export function apply(ctx, config) {
       return {
         grade: normalizeGrade(null, fields.map((field) => field.id)),
         topics: normalizeTopics(null),
+        display: normalizeDisplay(null),
         fields,
       }
     }
@@ -2085,6 +2100,7 @@ export function apply(ctx, config) {
             // 「我的理解与结构」原文 + AI 核对结果。
             reading: '',
             readingReview: null,
+            readingReviewCollapsed: true,
             // AI 对五道题的批改结果。
             examGrade: null,
             // 专家讲评（教方法）与阅卷人估分分开存。
@@ -2257,7 +2273,14 @@ export function apply(ctx, config) {
               model: String(body.model ?? ''),
               at: event.at,
             }
+            // 新出的核对结果，下次打开文章时默认收起；本次由前端先展开给用户看。
+            material.readingReviewCollapsed = true
           }
+          break
+        }
+        case 'article.reading.collapse': {
+          const material = materials.get(body.materialId)
+          if (material !== undefined) material.readingReviewCollapsed = body.collapsed === true
           break
         }
         case 'article.exam.grade': {
@@ -3414,6 +3437,7 @@ export function apply(ctx, config) {
         examAnswers: material.examAnswers ?? {},
         reading: material.reading ?? '',
         readingReview: material.readingReview ?? null,
+        readingReviewCollapsed: material.readingReviewCollapsed !== false,
         examGrade: material.examGrade ?? null,
         examExpert: material.examExpert ?? null,
       })),
@@ -3599,6 +3623,7 @@ export function apply(ctx, config) {
         configured: settings.grade.provider !== '' && settings.grade.model !== '',
         llm: llmService() !== null,
       },
+      display: settings.display,
       // The breakdown form renders in this order; `defaultLabel` lets the page
       // tell a renamed built-in from one still using its shipped label.
       fields: settings.fields.map((field) => ({
@@ -3939,6 +3964,16 @@ export function apply(ctx, config) {
         return { ok: true, review, model }
       }
 
+      case 'reading.collapse': {
+        const material = state.materials.find((item) => item.id === body.materialId)
+        if (material === undefined) return { ok: false, error: 'material-not-found' }
+        append({
+          type: 'article.reading.collapse',
+          payload: { materialId: material.id, collapsed: body.collapsed === true },
+        })
+        return { ok: true }
+      }
+
       case 'exam.grade': {
         const material = state.materials.find((item) => item.id === body.materialId)
         if (material === undefined) return { ok: false, error: 'material-not-found' }
@@ -4064,6 +4099,18 @@ export function apply(ctx, config) {
           },
         })
         return { ok: true, expert: parsed, model }
+      }
+
+      case 'display.save': {
+        const settings = readSettings()
+        const font = DISPLAY_FONTS.includes(body.font) ? body.font : settings.display.font
+        const size = DISPLAY_SIZES.includes(body.size) ? body.size : settings.display.size
+        const feedbackSize = FEEDBACK_SIZES.includes(body.feedbackSize)
+          ? body.feedbackSize
+          : settings.display.feedbackSize
+        settings.display = { font, size, feedbackSize }
+        writeSettings(settings)
+        return { ok: true, display: settings.display }
       }
 
       case 'grade.config.save': {
